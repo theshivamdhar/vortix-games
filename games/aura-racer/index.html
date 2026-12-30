@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Aura Racer: free 3D racing in your browser</title>
+  <meta name="description" content="Drift, flip and wreck your rivals to farm aura. A free 3D street racing game that runs in your browser, solo or with friends. No download.">
+  <meta name="theme-color" content="#0b0d12">
+  <!-- When the game has its address, put the full link in front of share.jpg (https://...): chat apps need it for the picture. -->
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Aura Racer">
+  <meta property="og:description" content="Drift, flip and wreck your rivals to farm aura. Free, in your browser, with friends.">
+  <meta property="og:image" content="share.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="loading"><h1>AURA RACER</h1><i><b id="loadBar"></b></i><p id="loadText">Loading…</p><button id="reloadBtn" class="main" hidden>Reload</button></div>
+  <script>
+    // Runs before the game, so a visitor always sees progress or a clear reason, never a black page.
+    window.loading = (() => {
+      const at = (id) => document.getElementById(id);
+      let ready = false, most = 0;
+      const api = {
+        progress(share) { most = Math.max(most, share); at('loadBar').style.width = Math.round(Math.min(1, most) * 100) + '%'; },
+        done() { ready = true; at('loading').hidden = true; },
+        fail(text) { at('loading').hidden = false; at('loadText').textContent = text; at('reloadBtn').hidden = false; },
+      };
+      at('reloadBtn').onclick = () => location.reload();
+      const broken = () => { if (!ready) api.fail('The game could not load. Check your internet and reload the page.'); };
+      addEventListener('error', broken);
+      addEventListener('unhandledrejection', broken);
+      const test = document.createElement('canvas').getContext('webgl2');
+      if (!test) { api.fail('This browser cannot show 3D graphics. Update it, turn on hardware acceleration in its settings, or try Chrome.'); ready = true; }
+      else test.getExtension('WEBGL_lose_context')?.loseContext();
+      return api;
+    })();
+  </script>
+  <div class="bar top"></div><div class="bar bottom"></div>
+  <div id="flash"></div>
+
+  <div id="hud" hidden>
+    <div class="place"><b id="pos">1</b><span id="of">/6</span><small id="lap">LAP 1/2</small></div>
+    <div id="modeNote" hidden><b id="noteMain"></b><small id="noteSub"></small></div>
+    <div id="tail"></div>
+    <div id="brief" hidden></div>
+    <ol id="standings"></ol>
+    <div id="clock">0:00.0</div>
+    <div id="ghostGap" hidden></div>
+    <button id="aura"><span id="auraText">AURA</span><b id="auraTotal">0</b><strong id="combo" hidden></strong><i><em id="auraFill"></em></i></button>
+    <button id="pauseBtn" aria-label="Pause menu"><i></i><i></i></button>
+    <button id="camBtn" aria-label="Change camera, hold to look back"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    <canvas id="map" width="380" height="380"></canvas>
+    <div class="dash">
+      <div class="speed"><b id="speed">0</b><span id="unit">KM/H</span><em id="gear">1</em></div>
+      <div class="nitro"><i id="nitro"></i><em id="zone"></em></div>
+      <div id="nitroText">NITRO</div>
+      <div id="drift" hidden>DRIFT READY</div>
+    </div>
+    <div id="paths"></div>
+    <button id="driftBtn" aria-label="Drift"><svg viewBox="0 0 24 24"><path d="M5 20c0-7 2-9 6-10s6-3 6-7M9 21c0-6 1-7 5-8M14 5l3-3 3 3"/></svg><span>DRIFT</span></button>
+    <button id="nitroBtn" aria-label="Nitro"><svg viewBox="0 0 24 24"><path d="M13 2 5 14h6l-1 8 9-13h-6z"/></svg><span>NITRO</span></button>
+    <button id="gasBtn" aria-label="Accelerate">GAS</button>
+    <button id="brakeBtn" aria-label="Brake">BRAKE</button>
+    <button id="tauntBtn" aria-label="Taunt">😂</button>
+  </div>
+  <div id="turnPhone"><b>⟳</b><p>Turn your phone sideways</p><button id="turnBtn" class="main">Full screen</button></div>
+  <div id="loader" hidden><img id="loaderShot" alt=""><div><small>Next stop</small><b id="loaderName"></b><p id="loaderText"></p><strong id="loaderRules"></strong><i><u></u></i></div></div>
+  <div id="toast" aria-live="polite"></div>
+
+  <div id="shame" hidden></div>
+  <div id="wrongWay" hidden role="status"><b></b><span></span></div>
+  <div id="count"></div>
+  <div id="hint"></div>
+  <div id="rankUp"></div>
+  <div id="intro" hidden><b id="introName"></b><span id="introRank"></span></div>
+  <button id="skipShow" hidden>Skip</button>
+  <div id="moment" aria-live="polite"></div>
+  <div id="feed"></div>
+  <div id="edit" hidden><div id="editRec" hidden><b>REC</b><span>CAUGHT IN 4K</span></div><div id="editTitle"><b id="editWord"></b><span id="editSub"></span></div><button id="editSkip" hidden>Skip</button></div>
+
+  <div id="menu" class="screen">
+    <header>
+      <h1>AURA RACER</h1>
+      <div id="life"><strong id="lifeRank"></strong><i><b id="lifeFill"></b></i></div>
+      <span class="gap"></span>
+      <button id="roadBtn" title="Aura Road (R)">Aura Road <b id="roadStars"></b></button>
+      <button id="todayBtn" title="Today (T)">Today <b id="todayBadge"></b></button>
+      <div id="credits" title="Your aura: win it in races, spend it on cars and upgrades">0</div>
+      <a id="siteFeedback" class="icon" href="/?feedback=aura-racer" target="_blank" rel="noopener" title="Send feedback" aria-label="Send feedback" hidden>✎</a>
+      <script>if (location.pathname.startsWith('/aura-racer/')) document.getElementById('siteFeedback').hidden = false;</script>
+      <button id="helpBtn" class="icon" aria-label="How to play">?</button>
+      <button id="settingsBtn" class="icon" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg></button>
+      <button class="fullBtn icon" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+    </header>
+    <section id="garage">
+      <div class="title"><b id="carRank" class="rank"></b><div><small id="carStyle"></small><h2 id="carName">Loading…</h2></div></div>
+      <p id="carBest"></p>
+      <div id="stats"></div>
+      <div id="paints"></div>
+      <button id="auraBtn"></button>
+    </section>
+    <button id="carPrev" class="turn" aria-label="Previous car">‹</button>
+    <button id="carNext" class="turn" aria-label="Next car">›</button>
+    <p id="carWait" hidden>Loading car…</p>
+    <section id="play">
+      <button id="mapBtn" aria-label="Choose a map"><img id="mapShot" alt=""><canvas id="mapLine" width="150" height="150"></canvas><span><b id="mapName"></b><small id="mapLevel"></small></span><em>Change map</em></button>
+      <div id="setup"><button id="modeBtn" data-key="G"></button><button id="lapsBtn" data-key="L"></button><button id="hardBtn" data-key="K"></button><button id="skyBtn" data-key="U"></button></div>
+      <p id="rivals"></p>
+      <button id="soloBtn" class="main" data-key="Enter" disabled>Race</button>
+      <button id="friendsBtn" data-key="J">Play with friends</button>
+      <p id="status"></p>
+    </section>
+    <div id="cars"></div>
+  </div>
+  <div id="auras" hidden><div id="auraList"></div><button id="auraDone">Done</button></div>
+
+  <div id="today" class="sheet" hidden>
+    <header><h2>Today</h2><span class="gap"></span><button class="icon close" aria-label="Close">✕</button></header>
+    <div class="body">
+      <section><h3 id="streakTitle"></h3><ol id="streakDays"></ol><p id="streakNote"></p></section>
+      <section id="week"><h3 id="weekTitle"></h3><p id="weekNote"></p><div id="weekCard"></div></section>
+      <section><h3>Missions</h3><ul id="missionList"></ul></section>
+      <section id="runCard"><img id="runMap" alt=""><div><h3>Run of the day</h3><b id="runName"></b><p id="runNote"></p><button id="runBtn" class="main">Drive it</button></div></section>
+    </div>
+  </div>
+
+  <div id="modes" class="sheet" hidden>
+    <header><h2>Choose a mode</h2><span class="gap"></span><button class="icon close" aria-label="Close">✕</button></header>
+    <div id="modeList"></div>
+  </div>
+
+  <div id="road" class="sheet" hidden>
+    <img id="roadShot" alt="">
+    <header><h2>Aura Road</h2><strong id="roadTotal"></strong><span class="gap"></span><button class="icon close" aria-label="Close">✕</button></header>
+    <div id="chapters"></div>
+    <div id="levels"></div>
+  </div>
+
+  <div id="challenge" class="sheet" hidden>
+    <img id="chMap" alt="">
+    <div class="body"><small>Challenge</small><h2 id="chTitle"></h2><p id="chText"></p><div class="row"><button id="chBtn" class="main">Race the ghost</button><button class="close">Not now</button></div></div>
+  </div>
+
+  <div id="clip" class="sheet" hidden>
+    <header><h2 id="clipTitle"></h2><span class="gap"></span><button class="icon close" id="clipClose" aria-label="Close">✕</button></header>
+    <div class="body"><canvas id="clipCanvas" width="720" height="1280"></canvas><video id="clipVideo" playsinline loop muted autoplay hidden></video><div><p id="clipText"></p><button id="clipSave" class="main" hidden>Save video</button></div></div>
+  </div>
+
+  <div id="maps" class="sheet" hidden>
+    <header><h2>Choose a map</h2><span class="gap"></span><button class="icon close" aria-label="Close">✕</button></header>
+    <div id="circuits"></div>
+  </div>
+
+  <div id="friends" class="sheet" hidden>
+    <header><h2>Play with friends</h2><span class="gap"></span><button class="icon close" aria-label="Close">✕</button></header>
+    <div class="body">
+      <label>Your name <input id="nameInput" maxlength="12" placeholder="Player" autocomplete="off" spellcheck="false"></label>
+      <div id="solo" class="two">
+        <div><h3>Start a room</h3><p>Send the link to up to 3 friends. You choose the map, the laps, the difficulty and the rules.</p><button id="hostBtn" class="main" disabled>Create room</button></div>
+        <div><h3>Join a room</h3><p>Type the code your friend sent you.</p><form id="joinForm" class="row"><input id="codeInput" maxlength="5" placeholder="CODE" autocomplete="off" aria-label="Room code"><button id="joinBtn" disabled>Join</button></form></div>
+      </div>
+      <div id="room" hidden>
+        <div class="codeRow"><div><span>Room code</span><b id="roomCode"></b><p id="roomPlayers"></p></div><button id="roomMap"><img id="roomShot" alt=""><b id="roomMapName"></b><small id="roomMapNote"></small></button></div>
+        <div id="roomRules"></div>
+        <div class="row"><button id="goBtn" class="main">Start race</button><button id="inviteBtn">Copy invite link</button><button id="leaveBtn">Leave</button></div>
+      </div>
+      <p id="roomStatus"></p>
+    </div>
+  </div>
+
+  <div id="help" class="sheet" hidden>
+    <header><h2>How to play</h2><span class="gap"></span><button class="icon close" aria-label="Close">✕</button></header>
+    <div id="lessons"></div>
+  </div>
+
+  <div id="results" class="screen" hidden>
+    <h2 id="resultTitle"></h2>
+    <div id="auraCard"><b id="auraScore">0</b><span>AURA</span><strong id="auraRank"></strong><small id="auraBest"></small></div>
+    <div id="outcome" hidden><strong id="outcomeStars"></strong><ul id="outcomeGoals"></ul></div>
+    <ol id="board"></ol>
+    <ul id="earned"></ul>
+    <button id="newMap" hidden><img id="newMapShot" alt=""><span><small id="newMapNote"></small><b id="newMapName"></b></span><em>Race it ›</em></button>
+    <p id="unlocked" hidden></p>
+    <div class="row"><button id="nextBtn2" hidden></button><button id="rematchBtn" class="main">Race again</button><button id="againBtn">Garage</button><button id="shareBtn">Challenge a friend</button><button id="clipBtn">Best moment clip</button><button id="cardBtn">Save aura card</button></div>
+  </div>
+
+  <div id="panel" hidden>
+    <div class="box" role="dialog" aria-labelledby="panelTitle">
+      <h2 id="panelTitle">Paused</h2>
+      <p id="panelNote"></p>
+      <div class="row"><button id="resumeBtn" class="main">Resume</button><button id="restartBtn" data-key="R">Restart</button><button id="photoBtn">Photo mode</button><button id="quitBtn">Quit to garage</button></div>
+      <p id="gpuTip" hidden><b>Get the full graphics.</b> The browser is using the small built-in graphics chip. If your PC also has an NVIDIA or AMD card: Windows Settings › System › Display › Graphics › Chrome › Options › High performance, then restart Chrome. <button id="gpuTipOk">OK</button></p>
+      <nav id="tabs"></nav>
+      <div id="tabBody"></div>
+    </div>
+  </div>
+  <div id="photo" hidden><p id="photoNote"></p><div class="row"><button id="photoSave" class="main">Save picture</button><button id="photoDone">Back</button></div></div>
+
+  <div id="music">
+    <div id="tubeBox" hidden></div>
+    <div class="stations"><button id="stationBtn" aria-label="Change radio station"></button><button id="addSongs" hidden>+ Add songs</button><input id="songFiles" type="file" accept="audio/*" multiple hidden></div>
+    <div class="controls">
+      <span id="trackName">Music</span>
+      <button id="prevBtn" aria-label="Previous song">⏮</button>
+      <button id="playBtn" aria-label="Play or pause">▶</button>
+      <button id="nextBtn" aria-label="Next song">⏭</button>
+    </div>
+  </div>
+
+  <script type="importmap">
+    { "imports": {
+      "three": "./vendor/three.js",
+      "three/addons/postprocessing/EffectComposer.js": "./vendor/addons.js",
+      "three/addons/postprocessing/RenderPass.js": "./vendor/addons.js",
+      "three/addons/postprocessing/UnrealBloomPass.js": "./vendor/addons.js",
+      "three/addons/postprocessing/ShaderPass.js": "./vendor/addons.js",
+      "three/addons/postprocessing/OutputPass.js": "./vendor/addons.js",
+      "three/addons/postprocessing/Pass.js": "./vendor/addons.js",
+      "three/addons/utils/BufferGeometryUtils.js": "./vendor/addons.js",
+      "three/addons/loaders/GLTFLoader.js": "./vendor/addons.js"
+    } }
+  </script>
+  <script src="js/songs.js"></script>
+  <script src="js/hits.js"></script>
+  <script src="js/music.js"></script>
+  <script type="module" src="js/main.js" onerror="loading.fail('The game could not load. Check your internet and reload the page.')"></script>
+</body>
+</html>

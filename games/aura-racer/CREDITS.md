@@ -1,0 +1,181 @@
+# Credits
+- Trees, landmarks, hero buildings, castles, robot, monsters, dinosaurs, dragon, animals, train, helicopter, plane, UFO, balloons, ships and sea life: Mint (mint.gg), CC0. No real brands.
+- Building facades: ambientCG (CC0). Skies, asphalt, ground, rock and snow: Poly Haven (CC0).
+- Music by displaced777: "Free Phonk / Wave Game Music" (playa777.itch.io), given by the artist for use in games.
+- Music by HoliznaCC0: album "PHONK - AURA FARMING" (Free Music Archive), CC0.
+- Songs are cut to about one minute.
+- Crash physics: Rapier (Apache 2.0). 3D: Three.js (MIT). Friend rooms: PeerJS (MIT). Pressure-sensitive keyboards: AnalogSense.js (MIT).
+- Two tracks by Fox72z ("Industrial 808 Phonk", archive.org), Public Domain Mark.
+
+## Cars (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/)
+Changed for this game: simplified, repainted, badges and number plates removed where possible, new wheels made for this game.
+- Kaido 86: "Tiara GT (AE86-style coupe)" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/59a0eaaa2af144b2956957e7032d0221
+- Brute 71: "American Muscle '71" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/955edc733c6d44fabc0ad7c246a15896
+- Kaze B4: "Generic Group B Hatchback" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/d78bdfc34e024ac7926853f9ae863190
+- Wagon 72: "Sialia SW '68 Racemod" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/2e63fb0a8f7e4ea9b3cbf796e8373d49
+- Tornado 89: "Italian Group A '89 Hot Hatch" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/97b15b067111443ebe05840137b49c65
+- Stradale 70: "Sanremo '70" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/b2261c471645417a8b7e5882d541c248
+- Mohawk GT: "Rayback Mohawk" by Swiss_Fox, https://sketchfab.com/3d-models/2c5ea0d5f73246549c0b9b68f53627e9
+- Oni Interceptor: "Cyberpunk car" by 4d_Bob, https://sketchfab.com/3d-models/b4301ff99d214d16a7a43708a5866bf0
+- Bandit SS: "Muscle (California Speed)" by ViktorKom, https://sketchfab.com/3d-models/fa9aa999e23f47b78451eb1bba7df4a8
+- Agunta R: "hypercar Agunta" by George Schelfaut, https://sketchfab.com/3d-models/df4fec2a00c247eb9b3bd31b81f575d0
+- Saba V12: "Prototipo Speciale '95" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/3ab977050c334c13b6abb5de078b4957
+- Goblin V12: "Fictional supercar - V12 Goblin" by ollitei, https://sketchfab.com/3d-models/0a20e49ad5774d778567cb5c3f345786
+- Yamaki GTX-R: "Yamaki GTX R Supercar" by dieterreinert, https://sketchfab.com/3d-models/1b9c5e3b31fb4613b7be4ba640d70f0c
+- Neon Punk: "Cyberpunk Car" by SamTheCaribbean, https://sketchfab.com/3d-models/040f40e20e9344f5bd368e4db3d3b2ac
+- Serpente GT: "MH Alfa 6C Concept by Max Hordin" by Max Hordin, https://sketchfab.com/3d-models/d253f424d1da4f3eb008dc80c3d430c8
+- Hornet X: "Substance Futuristic Sports Car" by Samize, https://sketchfab.com/3d-models/1eee26c0b72342ddbec8601a6d05620d
+- Lucifer V16: "28062015 LAMBO EXTREME CONCEPT" by paliompa, https://sketchfab.com/3d-models/ccf7722ea417456183c9c1ff04396bd1
+- Volt Zero: "Coupeox futuristic vehicle" by koleos3d, https://sketchfab.com/3d-models/f4eeef5af2804647b933207303461e84
+- Selva One: "Selva Hypercar concept" by Max Hordin, https://sketchfab.com/3d-models/e426a6e57b364b3fa6c29775c72cac05
+- Cheese 80: "Colby '80" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/bc2f89ad9ace4f45b074b13172c7168f
+- Kiri 86: "Kiri '86" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/5c17c582ef9549798f694b660feea42a
+- Big Van: "Shvan '92" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/09d718c9cf72401b8534d265a06a803f
+- Boxer 3000: "LCT 3000 '95" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/663a0953c038434a918cb85725c88ffa
+- Rod 33: "Coupe '33 Hotrod #1" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/1f00f875bd594469ad41e377585dc0fc
+- Duke 57: "Duntov '57" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/a6840c4f4b4b45ca805d0f76e809f042
+- Hazer 81: "Hazer Turbo '81" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/ef6411864cd24046aad6ae75dbdb7ea7
+- Baron V12: "SHC MC Free Promotion Car" by denniswoo1993, https://sketchfab.com/3d-models/cfaabdec76a74b68a48ba5657b6d9aee
+- Zephyr 220: "Roadster '00" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/82fd2008ce304df688ec4dfcd42d41ce
+- Squarebird F: "Sqarebird '70" by Daniel Zhabotinsky, https://sketchfab.com/3d-models/75040a15fa9c48318b5720e3d10900a4
+- Endura LM: "Le Mans Prototype" by mudkipz321, https://sketchfab.com/3d-models/8f711f4dc62648fb8b9d5b3c6c1ec931
+- Vacuum GT: "vacum gt" by MZdesignart, https://sketchfab.com/3d-models/2b4231d8c4bf405893e3f7385e69e9be
+- Corsa V10: "Formula Car" by carvalhoyan, https://sketchfab.com/3d-models/c2a67fc6bd414ae4888e06d229e5a8f6
+- Falcon Aero: "Formula 1 Car" by spsvision, https://sketchfab.com/3d-models/e89589184eac42c08028db5cba3f6499
+- Monarch GP: "F1 2021 Car" by ohadjtaieb0309, https://sketchfab.com/3d-models/07aa54ea46e04bcea8aeddede9ca89ee
+- Zenith One: "Fantasy F1 Car" by WhyYou, https://sketchfab.com/3d-models/df73ec77b4a9482fa873d8d3d086bf42
+
+## Trending radio
+All rights belong to the artists and labels. Streamed from official YouTube uploads through YouTube's player; no copies are part of this game.
+- Up To U by Dhanda Nyoliwala: https://www.youtube.com/watch?v=T0H_LWLiOGk
+- Not Guilty by Dhanda Nyoliwala: https://www.youtube.com/watch?v=E7ergOnpO1Q
+- Sheesha by Mitta Ror, Swara Verma: https://www.youtube.com/watch?v=aRNfSqsgrgE
+- Bairan by Banjaare: https://www.youtube.com/watch?v=oafxkMv4xnc
+- Boom Shaka by KR$NA, Dhanda Nyoliwala: https://www.youtube.com/watch?v=cL0KKSPjZf8
+- System Pe System by R Maan, Billa Sonipat Aala: https://www.youtube.com/watch?v=ts7oLiVqwb0
+- Jale 2 by Aman Jaji, Shiva Choudhary: https://www.youtube.com/watch?v=zFvLoiq58Nk
+- Luxury by Cheema Y, Gur Sidhu: https://www.youtube.com/watch?v=NUCu7Y7CfAc
+- Ashke by Karan Aujla, Mxrci: https://www.youtube.com/watch?v=Pd1yGW_g2T8
+- Wavy by Karan Aujla: https://www.youtube.com/watch?v=XTp5jaRU3Ws
+- Softly by Karan Aujla, Ikky: https://www.youtube.com/watch?v=cWMxCE2HTag
+- Cheques by Shubh: https://www.youtube.com/watch?v=4tywp83zkmk
+- We Rollin by Shubh: https://www.youtube.com/watch?v=RLhuPD2ASKE
+- Still Rollin by Shubh: https://www.youtube.com/watch?v=0mCVpUDCkEk
+- MVP by Shubh: https://www.youtube.com/watch?v=gP4k_iruyAM
+- Same Beef by Bohemia, Sidhu Moose Wala: https://www.youtube.com/watch?v=qk2WMmiiVFE
+- Excuses by AP Dhillon, Gurinder Gill: https://www.youtube.com/watch?v=vX2cDW8LUWk
+- Kalyani (Hindi) by ARJN, KDS, Shreya Ghoshal: https://www.youtube.com/watch?v=z5y8Clp_TdE
+- DOD by JT: https://www.youtube.com/watch?v=KbbJwOqBEWY
+- NOKIA by Drake: https://www.youtube.com/watch?v=8ekJMC8OtGU
+- Dai Dai by Shakira, Burna Boy: https://www.youtube.com/watch?v=fcnDmrtj6Sk
+- TIKI TIKI (Slowed) by QMIIR: https://www.youtube.com/watch?v=ScMkywEH5JM
+- PASSO BEM SOLTO (Slowed) by ATLXS: https://www.youtube.com/watch?v=KgayxOF4Y7E
+- Young Black & Rich by Melly Mike: https://www.youtube.com/watch?v=_McWv25KxKM
+- AVOID ME by KUTE: https://www.youtube.com/watch?v=OvaL-ElQ8Lc
+- LUNA BALA (Slowed) by Yb Wasg'ood, Ariis: https://www.youtube.com/watch?v=X-6qe5oPSjI
+- MONTAGEM SINCERA by The_D4$: https://www.youtube.com/watch?v=kTc6krVCuSk
+- Russian Bandana by Dhanda Nyoliwala: https://www.youtube.com/watch?v=1OAjeECW90E
+- No Favours by Dhanda Nyoliwala: https://www.youtube.com/watch?v=aFssZKYEB2Q
+- Naam Chale by Vikram Sarkar: https://www.youtube.com/watch?v=tYKrORILFOg
+- Baller by Shubh: https://www.youtube.com/watch?v=xR3V5Ow2dTI
+- Supreme by Shubh: https://www.youtube.com/watch?v=AX1zRInC_TA
+- Murder In My Mind by Kordhell: https://www.youtube.com/watch?v=w-sQRS-Lc9k
+- Metamorphosis by INTERWORLD: https://www.youtube.com/watch?v=NS9z2QHcZdY
+- Close Eyes by DVRST: https://www.youtube.com/watch?v=ao4RCon11eY
+- TAKA LA DENTRO by shonci, SEKIMANE, MC GW: https://www.youtube.com/watch?v=nQT0gbd-RFE
+- MONTAGEM TOMADA by MXZI: https://www.youtube.com/watch?v=EYaP4h6njtI
+- PASSO BEM SOLTO by ATLXS: https://www.youtube.com/watch?v=oRrQw_GM7F0
+- MONTAGEM ALQUIMIA by h6itam: https://www.youtube.com/watch?v=zHm8GFK0m-E
+- MONTAGEM LADRAO (Super Slowed) by ATLXS: https://www.youtube.com/watch?v=Y2wCr840Z08
+- Jaat Bagdo by Khasa Aala Chahar: https://www.youtube.com/watch?v=C9WSwNGI7oM
+- Aura by Mohit Ladotiya: https://www.youtube.com/watch?v=l_mAEWTXhqI
+- 8 Asle by Sukha, Gurlez Akhtar: https://www.youtube.com/watch?v=0FnZO-U5oHo
+- Shake It To The Max by MOLIY, Silent Addy: https://www.youtube.com/watch?v=UjBhbMMgLzc
+- MATADORA (Super Slowed) by DJ Asul: https://www.youtube.com/watch?v=QAl2IWK2pfk
+- NO BATIDÃO by ZXKAI, slxughter: https://www.youtube.com/watch?v=orOgilmiL_4
+- Vem Vem (Ultra Slowed) by Jmilton: https://www.youtube.com/watch?v=5MzBUJv0US0
+- DIA DELÍCIA (Super Slowed) by Nakama: https://www.youtube.com/watch?v=fkm08xUjC7w
+- Gujjar Haryane Ka by Teja Jaat, Kirti: https://www.youtube.com/watch?v=mfkdndfx7_w
+- Jaat Intro by Ajay Bhagta: https://www.youtube.com/watch?v=ApnrYpdBrco
+- Bhola Jaat by Bintu Pabra: https://www.youtube.com/watch?v=1UBBH99U_LU
+- Bolero Badmashan Ki Gadi by Masoom Sharma: https://www.youtube.com/watch?v=knW59VAYtUs
+- MONTAGEM ALQUIMIA (Ultra Slowed) by h6itam: https://www.youtube.com/watch?v=C6FgEC3TFns
+- SEQUÊNCIA DA DZ7 by TRASHXRL: https://www.youtube.com/watch?v=5M1eBjWbkRg
+- MONTAGEM DEFIANT by The_D4$: https://www.youtube.com/watch?v=-PPUyYDteKU
+- Chore Gujjar Ke by RD Ambawata: https://www.youtube.com/watch?v=gqKcm9k411o
+- Gujjar Sher by Mayank Baisla: https://www.youtube.com/watch?v=QImlQGgwAVM
+- Warning by Masoom Sharma: https://www.youtube.com/watch?v=ZeaqjybbzzM
+- FE!N by Travis Scott, Playboi Carti: https://www.youtube.com/watch?v=U-l4ya3ejko
+- MONTAGEM CORAL by DJ Holanda: https://www.youtube.com/watch?v=yxzHzspf3RU
+- EEYUH! x Fluxxwave by Clovis Reyes: https://www.youtube.com/watch?v=GMh-mTTOnkg
+- Aura by Filmy, Shiva Choudhary: https://www.youtube.com/watch?v=uKXqYXUe8v4
+- 295 by Sidhu Moose Wala: https://www.youtube.com/watch?v=n_FCrCQ6-bA
+- G.O.A.T. by Diljit Dosanjh: https://www.youtube.com/watch?v=cl0a3i2wFcc
+- Aura Farming (Slowed) by Mustafa Saboori: https://www.youtube.com/watch?v=Mwo4TKwxRXU
+- Sahara by Hensonn: https://www.youtube.com/watch?v=pIZ0QRWK0zg
+- RAVE by Dxrk ダーク: https://www.youtube.com/watch?v=PTZgxW_3LIQ
+- Memory Reboot by VØJ, Narvent: https://www.youtube.com/watch?v=wL8DVHuWI7Y
+- GigaChad Theme (Phonk House) by g3ox_em: https://www.youtube.com/watch?v=OVh0bMNSFss
+- MONTAGEM XONADA by MXZI, Dj Samir, DJ Javi26: https://www.youtube.com/watch?v=JjPtDl6EJ3o
+- FUNK DO BOUNCE by Ariis: https://www.youtube.com/watch?v=kWW-jZ6H_LE
+- Angli Ghumai Jaata Ne by Biru Kataria: https://www.youtube.com/watch?v=_ztRITR856Y
+- 2 Khatole by Masoom Sharma: https://www.youtube.com/watch?v=obgMGM6I2rE
+- Yaari by Masoom Sharma: https://www.youtube.com/watch?v=pEh_2kDfu2w
+- Badmash Bolu Su by KD Desi Rock: https://www.youtube.com/watch?v=Mk132xeCnMQ
+- The Last Ride by Sidhu Moose Wala, Wazir Patar: https://www.youtube.com/watch?v=6xoB4ZiKKn0
+- Džanum (Moye Moye) by Teya Dora: https://www.youtube.com/watch?v=jD97hNDiyvI
+- Astronomia (Coffin Dance) by Vicetone, Tony Igy: https://www.youtube.com/watch?v=iLBBRuVDOo4
+- Roundabout (To Be Continued) by Yes: https://www.youtube.com/watch?v=LuGAWR2eRyQ
+- Arcade by Duncan Laurence, FLETCHER: https://www.youtube.com/watch?v=51u5fnyrGj4
+- The Sound of Silence by Simon & Garfunkel: https://www.youtube.com/watch?v=l0q7MLPo-u8
+- Another Love by Tom Odell: https://www.youtube.com/watch?v=MwpMEbgC7DA
+- Careless Whisper by George Michael: https://www.youtube.com/watch?v=izGwDsrQ1eQ
+- Mad World by Gary Jules, Michael Andrews: https://www.youtube.com/watch?v=etSbOs3aUqI
+- Tu Hai Kahan by AUR: https://www.youtube.com/watch?v=AX6OrbgS8lI
+- Bekhayali by Sachet Tandon: https://www.youtube.com/watch?v=VOLKJJvfAbg
+- Achha Sila Diya by Jaani, B Praak: https://www.youtube.com/watch?v=wDm7PtFXUQo
+- BKL Freestyle by Rawal: https://www.youtube.com/watch?v=e9ya6I3NPI0
+- Gojira by Ikka, Sez on the Beat: https://www.youtube.com/watch?v=_aM9_HNShwE
+- Scalp Dem by Delhi Sultanate, Seedhe Maut: https://www.youtube.com/watch?v=p-iCGRMxH1s
+- Trap Praa by Raftaar, Prabh Deep: https://www.youtube.com/watch?v=QqyuVF1u7_Y
+- NON MI INNAMORERÒ by Pucho, Mia, Cristy: https://www.youtube.com/watch?v=Y7cKq_p3lmg
+- MALA by 6ix9ine, Anuel AA: https://www.youtube.com/watch?v=bEIH0jLkBnM
+- Me Gustas Tu by Manu Chao: https://www.youtube.com/watch?v=rs6Y4kZ8qtw
+- COOOK PARDON by LVBEL C5, AKDO: https://www.youtube.com/watch?v=wGAH8PSk-rg
+- Y Que Fue? by Don Miguelo: https://www.youtube.com/watch?v=16nZ6K7sim4
+- Piui Tic Tac by MC RD, DJ Bill: https://www.youtube.com/watch?v=n1E4NnqUwhw
+- Joga Essa Rabeta (Slowed) by MC Teuzin PV, MC Skcot, DJ GH Sheik: https://www.youtube.com/watch?v=ELC-XCBdCiY
+- Parado no Bailão by MC L da Vinte, MC Gury: https://www.youtube.com/watch?v=upCptHeThio
+- Bum Bum Tam Tam by MC Fioti: https://www.youtube.com/watch?v=_P7S2lKif-A
+- Hoje em Dia é Difícil Encontrar by MC Xangai, DJ Davy Felipe, DJ TAK VADIÃO: https://www.youtube.com/watch?v=i8mNvUUrf-g
+- Не виновен by ICEGERGERT, A-THIS 52: https://www.youtube.com/watch?v=uyiX_2QFWoc
+- HUSS HUSS HUSS FUNK by MAFIA: https://www.youtube.com/watch?v=csO6khYZF0I
+- In This Town Aura Farming by Ace Mon: https://www.youtube.com/watch?v=nCi6BSTUkzc
+- BbY WOW by KAROL G, Judeline, rusowsky: https://www.youtube.com/watch?v=fRIhCiUVaKs
+- Mañana Araña Challenge by MeloLingo: https://www.youtube.com/watch?v=MitLq_k6cjw
+- Habibi (Albanian Remix) by Ricky Rich, Dardan, DJ Gimi-O: https://www.youtube.com/watch?v=haCN6Fc5Qtw
+- Habibi Come To Dubai by Drinche, Dalvin: https://www.youtube.com/watch?v=f2LXCW-bdGY
+- Big Dawgs by Hanumankind, Kalmi: https://www.youtube.com/watch?v=hOHKltAiKXQ
+- Run It Up by Hanumankind, Kalmi: https://www.youtube.com/watch?v=MbJ72KO5khs
+- No Cap by KR$NA: https://www.youtube.com/watch?v=PejQbGZraqg
+- I Guess by KR$NA: https://www.youtube.com/watch?v=Qg9LxRHLbAk
+- Joota Japani by KR$NA: https://www.youtube.com/watch?v=vR16Gu-Uq00
+- Nanchaku by Seedhe Maut, MC STΔN: https://www.youtube.com/watch?v=3beb3HXqCms
+- 101 by Seedhe Maut: https://www.youtube.com/watch?v=IUFPs3j341k
+- Hola Amigo by KR$NA, Seedhe Maut: https://www.youtube.com/watch?v=De9VIp37CjY
+- Baawe by Raftaar, Badshah: https://www.youtube.com/watch?v=5eQu6MFGoG8
+- TUCA DONKA by CURSEDEVIL, DJ FKU, Skorde: https://www.youtube.com/watch?v=YDpNRw5geSA
+- SLAY! by Eternxlkz: https://www.youtube.com/watch?v=qlzcHe_gusE
+- ENOUGH! by Eternxlkz: https://www.youtube.com/watch?v=4W5ir4DOtoE
+- BRODYAGA FUNK by Eternxlkz: https://www.youtube.com/watch?v=szJn6ayPv-4
+- FUNK UNIVERSO (Slowed) by Irokz: https://www.youtube.com/watch?v=yHKXRcZxpG8
+- Gata Only by FloyyMenor, Cris MJ: https://www.youtube.com/watch?v=-r687V8yqKY
+- DACIA by LVBEL C5: https://www.youtube.com/watch?v=ZqZGerGc1Ho
+- Gasolina by Daddy Yankee: https://www.youtube.com/watch?v=CCF1_jI8Prk
+- MONTAGEM RUGADA by MAFIA: https://www.youtube.com/watch?v=Hd5nXTyaXZg
+- ACELERADA by sma$her, MXZI: https://www.youtube.com/watch?v=tS-mLwExJg0
+- Olha a Explosão by MC Kevinho: https://www.youtube.com/watch?v=3yd_eoMOvqk
+- BMW Aura Farming (edit), a video by sL HUNTER: https://www.youtube.com/watch?v=Q_RK6tcOHGM
+- Full Speed Then Handbrake (edit), a video by Abhi Saaar: https://www.youtube.com/watch?v=pTu0wk06ddM
+- Neymar X Brazilian Song (edit), a video by Wars JR: https://www.youtube.com/watch?v=ruHjROs7ZvI
+- G63 speed ramp edit, a video by 360 Media Official: https://www.youtube.com/watch?v=XM4NYDpWDKs
