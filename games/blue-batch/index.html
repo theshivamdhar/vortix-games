@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Blue Batch: chaotic co-op RV cooking with friends</title>
+<meta name="description" content="Cook blue candy in a moving RV with up to four friends. Random jobs, flying goats, police and fire. Free in your browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud" hidden>
+  <div id="top"><b id="boxes"></b><i id="road"><em></em><span>🚐</span><span class="end">💰</span></i><b id="swap"></b></div>
+  <div id="role"></div>
+  <div id="msg"></div>
+  <div id="tip"></div>
+  <div id="pad"><i></i></div>
+  <button id="bGrab">GRAB</button><button id="bAct">THROW</button><button id="bJump">JUMP</button>
+</div>
+<div id="menu" class="panel">
+  <h1>BLUE<span>BATCH</span></h1>
+  <p>Cook blue candy in a moving RV. Deliver it before the road ends. Try not to set your friends on fire.</p>
+  <input id="name" maxlength="10" placeholder="Your name">
+  <button class="main" id="solo">Play solo</button>
+  <button class="main alt" id="host">Create a room</button>
+  <form id="joinForm"><input id="code" maxlength="5" placeholder="CODE"><button class="main alt">Join</button></form>
+  <p id="note"></p>
+  <small><b>WASD</b> move · <b>Space</b> jump · <b>E</b> grab / drop<br><b>F</b> or click throw, spray, shove · drag to look around<br>Driver: <b>W</b> gas · <b>S</b> brake · <b>A D</b> steer</small>
+</div>
+<div id="lobby" class="panel" hidden>
+  <p>Room code</p><h2 id="roomCode"></h2>
+  <ul id="players"></ul>
+  <button class="main" id="start">Start the trip</button>
+  <p id="wait">Waiting for the owner to start…</p>
+</div>
+<div id="end" class="panel" hidden>
+  <h2 id="endTitle"></h2><p id="endText"></p>
+  <button class="main" id="again">Drive again</button>
+  <p id="endWait">Waiting for the owner…</p>
+</div>
+<script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
+<script type="module" src="game.js"></script>
+</body>
+</html>
