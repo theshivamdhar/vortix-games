@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vortix Games: free browser games to play solo or with friends</title>
+  <meta name="description" content="Vortix Games makes free games that open in your browser. Start with Aura Racer, a 3D drift racing game you can play solo or with friends. No download.">
+  <meta name="theme-color" content="#07060f">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Vortix Games: free browser games to play solo or with friends">
+  <meta property="og:description" content="Vortix Games makes free games that open in your browser. Start with Aura Racer, a 3D drift racing game you can play solo or with friends. No download.">
+  <meta property="og:image" content="/img/hero.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <i class="progress"></i>
+  <header class="nav">
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="34" height="34"><b>VORTIX</b><span>GAMES</span></a>
+    <button class="burger" aria-label="Menu" aria-expanded="false"><i></i><i></i></button>
+    <nav>
+      <a href="/#games">Games</a>
+      <a href="/games/aura-racer.html">Aura Racer</a>
+      <a href="/#about">About</a>
+      <button class="btn ghost small" data-feedback>Feedback</button>
+    </nav>
+  </header>
+  <main>
+    <section class="hero">
+      <canvas id="vortex" aria-hidden="true"></canvas>
+      <div class="hero-text">
+        <p class="eyebrow"><i class="dot"></i> First game is live</p>
+        <h1><span>Press play.</span><span class="grad">Get pulled in.</span></h1>
+        <p class="lead">Free games that open in your browser. Racing today, then stories, co-op and whatever strange thing comes next.</p>
+        <div class="actions">
+          <a class="btn magnet" href="/aura-racer/"><span>▶ Play Aura Racer</span></a>
+          <a class="btn ghost" href="#games"><span>See the library</span></a>
+        </div>
+      </div>
+      <a class="card3d tilt" href="/games/aura-racer.html" aria-label="About Aura Racer">
+        <img src="/img/map_gnight.webp" alt="Aura Racer: a formula car racing past a grandstand at night" width="960" height="540">
+        <img class="float one" src="/img/car_shiro.webp" alt="" width="300" height="186">
+        <img class="float two" src="/img/car_vanta.webp" alt="" width="300" height="186">
+      </a>
+      <a class="scroll-hint" href="#games" aria-label="Scroll down"><i></i></a>
+    </section>
+
+    <div class="tape" aria-hidden="true"><div><span>Racing</span><i>✦</i><span>Story</span><i>✦</i><span>Co-op</span><i>✦</i><span>Chaos</span><i>✦</i><span>Friends</span><i>✦</i><span>No download</span><i>✦</i><span>Free to play</span><i>✦</i><span>Racing</span><i>✦</i><span>Story</span><i>✦</i><span>Co-op</span><i>✦</i><span>Chaos</span><i>✦</i><span>Friends</span><i>✦</i><span>No download</span><i>✦</i><span>Free to play</span><i>✦</i></div></div>
+
+    <section id="games" class="wrap">
+      <h2 class="reveal">The library</h2>
+      <p class="sub reveal">One game is ready. The other slots are waiting for theirs.</p>
+      <div class="grid">
+        <a class="tile big tilt reveal" href="/games/aura-racer.html">
+          <img src="/img/map_inferno.webp" alt="A car racing under a dragon in Aura Racer" width="960" height="540" loading="lazy">
+          <div><em>Racing · Solo or friends</em><h3>Aura Racer</h3><p>Drift, flip and wreck your rivals to farm aura.</p><strong>Play now →</strong></div>
+        </a>
+        <article class="tile soon tilt reveal"><b>?</b><div><em>Coming later</em><h3>A story game</h3><p>Not made yet. Tell us what it should be.</p><button data-feedback="idea">Suggest →</button></div></article>
+        <article class="tile soon tilt reveal"><b>?</b><div><em>Coming later</em><h3>A co-op game</h3><p>Not made yet. Something you need a friend for.</p><button data-feedback="idea">Suggest →</button></div></article>
+      </div>
+    </section>
+
+    <section id="about" class="wrap">
+      <h2 class="reveal">How we do games</h2>
+      <div class="three">
+        <article class="reveal"><b>01</b><h3>Just open it</h3><p>No store, no installer, no account. A link is all your friend needs.</p></article>
+        <article class="reveal"><b>02</b><h3>Play together</h3><p>Where a game has rooms, you share a short code and you're in.</p></article>
+        <article class="reveal"><b>03</b><h3>You shape it</h3><p>Feedback is read and used to decide what gets fixed and built next.</p></article>
+      </div>
+    </section>
+
+    <section class="wrap">
+      <div class="cta reveal">
+        <h2>Played something? Say something.</h2>
+        <p>Thirty seconds of honest feedback makes the next version better.</p>
+        <button class="btn magnet" data-feedback><span>Give feedback</span></button>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28"><b>VORTIX</b><span>GAMES</span></a>
+    <p>Free games that open in your browser. No download.</p>
+    <p class="dim"><a href="/games/aura-racer.html">Aura Racer</a> · <a href="/aura-racer/credits.html">Game credits</a> · <button data-feedback>Feedback</button></p>
+    <p class="dim">© <span data-year></span> Vortix Games</p>
+  </footer>
+
+  <dialog id="feedback">
+    <form>
+      <button type="button" class="x" aria-label="Close">✕</button>
+      <h2>Tell us the truth</h2>
+      <p>What was fun, what was annoying, what broke?</p>
+      <fieldset class="moods">
+        <legend>How was it?</legend>
+        <label><input type="radio" name="mood" value="love"><span>🔥</span>Loved it</label>
+        <label><input type="radio" name="mood" value="ok" checked><span>🙂</span>It's okay</label>
+        <label><input type="radio" name="mood" value="bad"><span>💀</span>Cooked</label>
+      </fieldset>
+      <label class="field">Game
+        <select name="game"><option value="aura-racer">Aura Racer</option><option value="website">This website</option><option value="idea">An idea for a new game</option></select>
+      </label>
+      <label class="field">Your message<textarea name="message" rows="4" required maxlength="1000" placeholder="The police chase is too easy…"></textarea></label>
+      <button class="btn" type="submit"><span>Send feedback</span></button>
+      <p class="note" role="status"></p>
+    </form>
+  </dialog>
+  <script src="/config.js"></script>
+  <script src="/main.js"></script>
+</body>
+</html>
