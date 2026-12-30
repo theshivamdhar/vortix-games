@@ -1,0 +1,6 @@
+backups/
+website/dist/
+__pycache__/
+*.log
+.env*
+node_modules/
