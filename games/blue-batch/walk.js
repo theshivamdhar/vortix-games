@@ -3,11 +3,11 @@
 // in = true means in the room of the RV. The only way in or out is an open door: nothing else can put you through a wall.
 import * as THREE from 'three';
 import { YARD, SHOP } from './world.js';
-import { SOLIDS, STEPS, LADDER, SEAT, TALL } from './layout.js';
-const FURNITURE = SOLIDS.filter((o) => ['seat', 'crates', 'table', 'spare', 'stove', 'cooler', 'rack', 'dash'].includes(o.tag));
+import { SOLIDS, STEPS, LADDER, SEAT, SEATS, TALL } from './layout.js';
+const FURNITURE = SOLIDS.filter((o) => ['seat', 'crates', 'table', 'spare', 'stove', 'cooler', 'rack', 'dash', 'sofa'].includes(o.tag));
 const R = 0.27, HIGH = 1.72, STEP = 0.52, G = 14;
 const q = new THREE.Quaternion(), qi = new THREE.Quaternion(), a = new THREE.Vector3(), b = new THREE.Vector3(), e = new THREE.Euler(), level = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
-export const newBody = () => ({ in: true, tilt: 1, lift: 0, f: 1, p: [0, 0, 2.4], v: [0, 0, 0], yaw: 0, pitch: 0, stun: 0, ground: true, bob: 0, eye: 1.55, climb: false, tele: 0, knocks: 0, land: 0, moved: 0 });
+export const newBody = () => ({ sit: -1, sat: -1, rest: 0, up: false, in: true, tilt: 1, lift: 0, f: 1, p: [0, 0, 2.4], v: [0, 0, 0], yaw: 0, pitch: 0, stun: 0, ground: true, bob: 0, eye: 1.55, climb: false, tele: 0, knocks: 0, land: 0, moved: 0 });
 
 const heading = (rv) => { a.set(0, 0, -1).applyQuaternion(q.fromArray(rv.q)); return Math.atan2(-a.x, -a.z); };
 export function toWorld(me, rv) { if (!me.f) return me.p; a.fromArray(me.p).applyQuaternion(q.fromArray(rv.q)); return [a.x + rv.p[0], a.y + rv.p[1], a.z + rv.p[2]]; }
@@ -23,11 +23,18 @@ export function walk(me, S, land, dt, want) { // want: x right, z forward, jump,
   me.stun = Math.max(0, me.stun - dt); me.land = Math.max(0, me.land - dt * 3);
   if (S.driver === S.me) { // hands on the wheel
     if (!me.seat) { if (!me.f) me.f = 1; me.yaw = 0; me.pitch = -0.1; me.seat = true; }
-    me.p = [...SEAT]; me.v = [0, 0, 0]; me.f = 1; me.in = true; me.eye = 1.27; me.lift = 0; me.tilt = 1; me.moved = 0; me.ground = true; me.climb = false;
+    me.p = [...SEAT]; me.v = [0, 0, 0]; me.f = 1; me.in = true; me.eye = 1.27; me.lift = 0; me.tilt += (0.6 - me.tilt) * Math.min(1, dt * 5); me.moved = 0; me.ground = true; me.climb = false;
     return sound;
   }
   if (me.seat) { me.seat = false; me.p = [0, 0, -3.1]; me.in = true; }
-  me.lift *= Math.exp(-dt * 11); me.tilt += ((me.f ? 1 : 0) - me.tilt) * Math.min(1, dt * 7);
+  if (me.sit >= 0) { // on a chair: look around, and stand up as soon as you want to walk
+    const o = SEATS[me.sit]; if (me.sat !== me.sit) { me.sat = me.sit; me.yaw = o.yaw; me.pitch = -0.08; me.rest = 0; }
+    me.rest += dt; if (me.rest > 0.5 && (want.jump || Math.abs(want.x) + Math.abs(want.z) > 0.5)) me.up = true;
+    me.p = [...o.p]; me.v = [0, 0, 0]; me.f = 1; me.in = !o.roof; me.near = o.roof ? [...o.p] : null; me.eye += (1.2 - me.eye) * Math.min(1, dt * 7); me.lift = 0; me.tilt += (0.7 - me.tilt) * Math.min(1, dt * 5); me.moved = 0; me.ground = true; me.climb = false;
+    return sound;
+  }
+  me.sat = -1; me.up = false;
+  me.lift *= Math.exp(-dt * 11); me.tilt += ((me.f ? 0.82 : 0) - me.tilt) * Math.min(1, dt * 7);
   const up = a.set(0, 1, 0).applyQuaternion(q.fromArray(rv.q)).y, can = me.stun <= 0;
   if (me.f && up < 0.4 && !me.in) alight(me, rv);
   const s = Math.sin(me.yaw), c = Math.cos(me.yaw), fast = (want.run ? 5.2 : 3.6) * (want.fast || 1) * (want.slow || 1), wx = can ? (want.x * c - want.z * s) * fast : 0, wz = can ? (-want.x * s - want.z * c) * fast : 0;
@@ -91,8 +98,6 @@ export function walk(me, S, land, dt, want) { // want: x right, z forward, jump,
     if (!me.f) {
       yard(me, land);
       for (const o of land.around(me.p[0], me.p[2])) push(me, o.x, o.z, o.r + (o.top ? 0 : R), o.y, o.top || o.y + 6);
-      for (const o of S.props) if (o.kind === 'boulder' || o.kind === 'cow' || o.kind === 'stump') push(me, o.p[0], o.p[2], (o.kind === 'cow' ? 0.8 : 0.75) + R, o.p[1] - 1, o.p[1] + 0.75);
-        else if (o.kind === 'log') { a.set(1, 0, 0).applyQuaternion(q.fromArray(o.q)); const t = Math.max(-4.6, Math.min(4.6, (me.p[0] - o.p[0]) * a.x + (me.p[2] - o.p[2]) * a.z)); push(me, o.p[0] + a.x * t, o.p[2] + a.z * t, 0.5 + R, o.p[1] - 1, o.p[1] + 0.5); }
     }
   }
   if (me.ground && !was && fall < -4) { me.land = Math.min(1, -fall / 10); sound.push('land'); }
