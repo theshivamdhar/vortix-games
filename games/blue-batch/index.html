@@ -3,41 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Blue Batch: chaotic co-op RV cooking with friends</title>
-<meta name="description" content="Cook blue candy in a moving RV with up to four friends. Random jobs, flying goats, police and fire. Free in your browser.">
+<title>Blue Batch: first-person co-op RV cooking chaos</title>
+<meta name="description" content="Cook blue candy in a moving RV with up to four friends, in first person. Fix tyres, pull logs, catch the goat, fool the police. Free in your browser.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="haze"></div><div id="stun"></div>
 <div id="hud" hidden>
-  <div id="top"><b id="boxes"></b><i id="road"><em></em><span>🚐</span><span class="end">💰</span></i><b id="swap"></b></div>
-  <div id="role"></div>
-  <div id="msg"></div>
-  <div id="tip"></div>
-  <div id="pad"><i></i></div>
-  <button id="bGrab">GRAB</button><button id="bAct">THROW</button><button id="bJump">JUMP</button>
+  <div id="top"><div class="chip box"><span>BOXES</span><b id="boxes"></b></div><div id="track"><i id="done"></i><em id="dot"></em><span>BUYER</span></div><div class="chip"><span>TIME</span><b id="clock"></b></div></div>
+  <div id="sub"><b id="role"></b><i id="swap"></i></div>
+  <div id="todo"><span>NEXT</span><b id="goal"></b></div>
+  <div id="msg"></div><div id="cops" hidden>FREEZE</div>
+  <div id="cross"></div><div id="ring" hidden></div>
+  <div id="prompt" hidden><kbd id="pKey"></kbd><span id="pText"></span></div>
+  <div id="held"></div>
+  <div id="help" hidden><b>WASD</b> walk <b>Shift</b> run <b>Space</b> jump<br><b>Mouse</b> look <b>E</b> use, take, hold to work<br><b>Click</b> throw or shove (hold = harder) <b>G</b> drop<br>At the wheel: <b>W S A D</b>, <b>Click</b> horn, <b>R</b> back to road<br><b>Esc</b> pause <b>H</b> hide this</div>
+  <div id="pad"><i></i></div><button id="bUse">USE</button><button id="bAct">THROW</button><button id="bJump">JUMP</button><button id="bPause" aria-label="Pause">II</button>
 </div>
 <div id="menu" class="panel">
   <h1>BLUE<span>BATCH</span></h1>
-  <p>Cook blue candy in a moving RV. Deliver it before the road ends. Try not to set your friends on fire.</p>
-  <input id="name" maxlength="10" placeholder="Your name">
+  <p>Cook blue candy in a moving RV. Fix it when it breaks. Reach the buyer before the clock runs out.</p>
+  <input id="name" maxlength="10" placeholder="Your name" autocomplete="off">
+  <div id="wardrobe"></div>
   <button class="main" id="solo">Play solo</button>
-  <button class="main alt" id="host">Create a room</button>
-  <form id="joinForm"><input id="code" maxlength="5" placeholder="CODE"><button class="main alt">Join</button></form>
+  <button class="main alt" id="host">Create a room (2 to 4 friends)</button>
+  <form id="joinForm"><input id="code" maxlength="5" placeholder="CODE" autocomplete="off"><button class="main alt">Join</button></form>
   <p id="note"></p>
-  <small><b>WASD</b> move · <b>Space</b> jump · <b>E</b> grab / drop<br><b>F</b> or click throw, spray, shove · drag to look around<br>Driver: <b>W</b> gas · <b>S</b> brake · <b>A D</b> steer</small>
 </div>
-<div id="lobby" class="panel" hidden>
-  <p>Room code</p><h2 id="roomCode"></h2>
-  <ul id="players"></ul>
-  <button class="main" id="start">Start the trip</button>
-  <p id="wait">Waiting for the owner to start…</p>
-</div>
-<div id="end" class="panel" hidden>
-  <h2 id="endTitle"></h2><p id="endText"></p>
-  <button class="main" id="again">Drive again</button>
-  <p id="endWait">Waiting for the owner…</p>
-</div>
+<div id="stage"></div>
+<div id="lobby" class="panel" hidden><p>Tell your friends this code</p><h2 id="roomCode"></h2><ul id="players"></ul><button class="main" id="start">Start the trip</button><p id="wait">Waiting for the owner to start…</p></div>
+<div id="pause" class="panel" hidden><h2>PAUSED</h2><label>Mouse speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label><button class="main" id="resume">Back to the game</button><button class="main alt" id="quit">Leave the trip</button></div>
+<div id="end" class="panel" hidden><h2 id="endTitle"></h2><div id="stars"></div><div id="money"></div><p id="endText"></p><ul id="awards"></ul><p id="best"></p><button class="main" id="again">New road, new trip</button><button class="main alt" id="toMenu">Menu</button><p id="endWait">Waiting for the owner…</p></div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
 <script type="module" src="game.js"></script>
 </body>

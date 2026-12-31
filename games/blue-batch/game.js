@@ -1,469 +1,299 @@
+// Blue Batch: puts everything together. Input, first-person view, screens, and the room with friends.
 import * as THREE from 'three';
-import { createSim, SPOTS, W, L, GROUND, DOOR, WHEEL, HOOD, LOG_Z } from './sim.js';
-import { makeRoad, beside, BIOMES, ROAD_HALF } from './road.js';
+import { createSim, DT, blendQ } from './sim.js';
+import { buildLand } from './land.js';
+import { makeVan } from './van.js';
+import { makeEffects, makeRope } from './effects.js';
+import { person, pose, thing, roadThing, group, box, mat, tagSprite, cleanLook, STEEL, GLOW, SUITS, SKINS, HATS, FACES, add, tube, bake } from './parts.js';
+import { targets, SPOT, HOME, SEAT, WINCH, FOOD, TOOLS, NAMES, inside } from './layout.js';
+import { newBody, walk, eyes, toWorld } from './walk.js';
+import { wake, play, ambience, setVolume } from './sound.js';
 import { hostRoom, joinRoom } from './net.js';
 
-const $ = (id) => document.getElementById(id);
-const SHIRTS = [0xffd23f, 0xff4d8d, 0x4ade80, 0xa855f7];
+const $ = (id) => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const saved = (() => { try { return JSON.parse(localStorage.blueBatch || '{}'); } catch { return {}; } })();
+const my = { name: '', suit: Math.floor(Math.random() * SUITS.length), skin: 0, hat: Math.floor(Math.random() * 6), face: 0, sense: 1, volume: 0.8, ...saved };
+const save = () => { try { localStorage.blueBatch = JSON.stringify(my); } catch { /* private window */ } };
 
 // ---------- the picture ----------
-const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xffffff, 60, 230);
-const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 400);
-const hemi = new THREE.HemisphereLight(0xfff3e0, 0x6a4a3a, 1.5);
-const sun = new THREE.DirectionalLight(0xffffff, 2);
-sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
-sun.shadow.bias = -0.002;
-scene.add(hemi, sun, sun.target);
-
-const materials = new Map();
-const mat = (color, extra) => { const key = color + JSON.stringify(extra || ''); if (!materials.has(key)) materials.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0.05, ...extra })); return materials.get(key); };
-const mesh = (geometry, color, x = 0, y = 0, z = 0, parent = scene, extra) => { const m = new THREE.Mesh(geometry, mat(color, extra)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
-const box = (w, h, d, color, x, y, z, parent, extra) => mesh(new THREE.BoxGeometry(w, h, d), color, x, y, z, parent, extra);
-const ball = (r, color, x, y, z, parent, extra) => mesh(new THREE.SphereGeometry(r, 18, 12), color, x, y, z, parent, extra);
-const tube = (r, h, color, x, y, z, parent, extra) => mesh(new THREE.CylinderGeometry(r, r, h, 18), color, x, y, z, parent, extra);
-const group = (parent = scene, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
-function label(text, size = 1.7) {
-  const c = document.createElement('canvas'); c.width = 320; c.height = 64;
-  const g = c.getContext('2d');
-  g.font = '900 34px system-ui'; g.textAlign = 'center'; g.lineWidth = 8; g.strokeStyle = '#000'; g.strokeText(text, 160, 44); g.fillStyle = '#fff'; g.fillText(text, 160, 44);
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
-  s.scale.set(size, size / 5, 1); s.renderOrder = 2;
-  return s;
-}
-
-// ----- the land, built again for every trip -----
-let land = null, way = null, animals = [];
-function ribbon(road, inner, outer, color, lift, drop = 0) {
-  const pos = [], idx = [];
-  let i = 0;
-  for (let s = -60; s <= road.length + 160; s += 4, i++) {
-    const p = road.at(s), a = beside(p, inner), b = beside(p, outer);
-    pos.push(a.x, p.y + lift, a.z, b.x, p.y + lift - drop, b.z);
-    if (i) { const k = i * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mat(color, { side: THREE.DoubleSide }));
-  m.receiveShadow = true;
-  land.add(m);
-}
-function plant(kind, size) {
-  const g = group(land);
-  if (kind === 'cactus') { tube(0.35, 3, 0x3f8a4a, 0, 1.5, 0, g); tube(0.22, 1.2, 0x3f8a4a, 0.7, 2.1, 0, g); box(0.7, 0.28, 0.28, 0x3f8a4a, 0.4, 1.6, 0, g); tube(0.2, 0.9, 0x3f8a4a, -0.65, 1.7, 0, g); box(0.6, 0.26, 0.26, 0x3f8a4a, -0.35, 1.3, 0, g); }
-  if (kind === 'pine' || kind === 'snowpine') { tube(0.3, 1.4, 0x6b4a2f, 0, 0.7, 0, g); for (let i = 0; i < 3; i++) mesh(new THREE.ConeGeometry(2 - i * 0.45, 2.2, 9), kind === 'pine' ? 0x2f6b3a : i === 2 ? 0xf4f8ff : 0x4d7a6a, 0, 2.2 + i * 1.15, 0, g); }
-  if (kind === 'rock') mesh(new THREE.DodecahedronGeometry(1.6), 0x9a5038, 0, 0.8, 0, g).scale.y = 2.2;
-  g.scale.setScalar(size);
-  return g;
-}
-function cow(parent) {
-  const g = group(parent);
-  box(2.2, 1.1, 1.1, 0xf5f5f0, 0, 1.25, 0, g); box(0.75, 0.75, 0.75, 0xf5f5f0, 1.35, 1.75, 0, g); box(0.35, 0.3, 0.6, 0xf3a7b0, 1.8, 1.55, 0, g); box(0.7, 0.5, 1.14, 0x222222, -0.3, 1.45, 0, g);
-  for (const x of [-0.8, 0.8]) for (const z of [-0.35, 0.35]) box(0.25, 0.8, 0.25, 0x333333, x, 0.4, z, g);
-  return g;
-}
-function build(seed) {
-  if (way?.seed === seed) return;
-  if (land) { scene.remove(land); land.traverse((o) => o.geometry?.dispose()); }
-  way = makeRoad(seed); land = group(); animals = [];
-  const b = way.biome, r = way.r;
-  scene.background = new THREE.Color(b.sky); scene.fog.color.set(b.sky);
-  sun.color.set(b.sun); sun.intensity = b === BIOMES.canyon ? 1.2 : 2;
-  ribbon(way, -ROAD_HALF, ROAD_HALF, b.road, 0.02);
-  for (const side of [-1, 1]) {
-    ribbon(way, side * ROAD_HALF, side * 24, b.ground, 0);
-    ribbon(way, side * 24, side * 75, b.ground, 0, -9);
-    ribbon(way, side * (ROAD_HALF - 0.5), side * (ROAD_HALF - 0.25), 0xffffff, 0.05);
-  }
-  for (let s = 0; s < way.length + 100; s += 9) { const p = way.at(s), m = box(0.22, 0.04, 3, 0xffe9a8, p.x, p.y + 0.05, p.z, land); m.rotation.y = -p.h; m.castShadow = false; }
-  for (let s = -40; s < way.length + 120; s += 7) for (const side of [-1, 1]) {
-    if (r() < 0.25) continue;
-    const n = side * (ROAD_HALF + 4 + r() * 30), p = way.at(s), at = beside(p, n), g = plant(b.plant, 0.7 + r() * 0.9);
-    g.position.set(at.x, p.y - 0.1 + Math.max(0, (Math.abs(n) - 24) / 51) * 9, at.z); g.rotation.y = r() * 6;
-    g.traverse((o) => (o.castShadow = Math.abs(n) < 16));
-  }
-  way.rocks.forEach((o) => {
-    const p = way.at(o.s), at = beside(p, o.n), g = o.kind === 'cow' ? cow(land) : group(land);
-    if (o.kind !== 'cow') mesh(new THREE.DodecahedronGeometry(1.1), 0x6d5648, 0, 0.6, 0, g);
-    g.position.set(at.x, p.y, at.z); g.rotation.y = -p.h + (o.kind === 'cow' ? 0.2 : o.s);
-    animals.push(g);
-  });
-  for (const t of way.troubles) {
-    const p = way.at(t.s), g = group(land, p.x, p.y, p.z); g.rotation.y = -p.h;
-    const warn = label('⚠', 4); warn.position.set(ROAD_HALF, 3.4, 22); g.add(warn); box(0.2, 3, 0.2, 0x555555, ROAD_HALF, 1.5, 22, g);
-    if (t.kind === 'mud') { const m = tube(6.5, 0.08, 0x4a2f1c, 0, 0.06, 0, g, { roughness: 0.25 }); m.scale.z = 1.6; }
-  }
-  const p = way.at(way.length), finish = group(land, p.x, p.y, p.z); finish.rotation.y = -p.h;
-  for (const x of [-ROAD_HALF, ROAD_HALF]) tube(0.3, 8, 0x222222, x, 4, 0, finish);
-  box(ROAD_HALF * 2, 1.6, 0.3, 0x35c8ff, 0, 7.4, 0, finish);
-  const l = label('BUYER 💰', 9); l.position.y = 8.8; finish.add(l);
-}
-
-// ----- the RV -----
-const rv = group(), body = group(rv);
-const CREAM = 0xf3ead2, TEAL = 0x2aa7c9, DARK = 0x222228;
-box(W * 2 + 0.4, 0.3, L * 2 + 0.3, 0xb98a5c, 0, -0.15, 0, body);
-for (let x = -2; x <= 2; x += 0.8) box(0.03, 0.02, L * 2, 0x8d6540, x, 0.01, 0, body);
-box(W * 2 + 0.3, 0.7, L * 2 + 0.2, CREAM, 0, -0.65, 0, body);
-for (const side of [-1, 1]) {
-  box(0.22, 1.1, L * 2 + 0.3, CREAM, side * (W + 0.1), 0.55, 0, body);
-  box(0.26, 0.28, L * 2 + 0.34, TEAL, side * (W + 0.11), 0.6, 0, body);
-  box(0.28, 0.1, L * 2 + 0.36, 0xff7a2f, side * (W + 0.11), 0.34, 0, body);
-  for (const z of [-L, -1.6, 1.6, L]) box(0.16, 1.5, 0.16, CREAM, side * (W + 0.1), 1.6, z, body);
-  box(0.18, 0.14, L * 2 + 0.2, CREAM, side * (W + 0.1), 2.38, 0, body);
-  box(W - DOOR, 1.1, 0.22, CREAM, side * (DOOR + (W - DOOR) / 2), 0.55, L + 0.1, body);
-  box(0.3, 0.3, 0.1, 0xff3030, side * 2.1, -0.45, L + 0.14, body, { emissive: 0x881010 });
-}
-const step = box(DOOR * 2, 0.15, 0.7, DARK, 0, -0.8, L + 0.5, body);
-// the cab
-box(W * 2 + 0.3, 0.9, 2, CREAM, 0, -0.45, -L - 1, body);
-box(W * 2 + 0.34, 0.25, 2.04, TEAL, 0, -0.2, -L - 1, body);
-box(W * 2, 0.5, 0.5, DARK, 0, -0.85, -L - 2.1, body);
-for (const s of [-1, 1]) { box(0.55, 0.3, 0.1, 0xfff3b0, s * 1.8, -0.35, -L - 2.03, body, { emissive: 0xaa8820 }); box(0.14, 1.4, 0.14, CREAM, s * (W + 0.05), 0.7, -L - 0.1, body); }
-box(W * 2 + 0.3, 1.2, 0.08, 0xaee6ff, 0, 0.75, -L - 0.12, body, { transparent: true, opacity: 0.25 }).castShadow = false;
-box(W * 2 + 0.3, 0.14, 0.16, CREAM, 0, 1.4, -L - 0.12, body);
-const wheels = [];
-for (const s of [-1, 1]) for (const z of [-L - 0.7, 3.3]) {
-  const g = group(rv, s * (W + 0.15), -0.8, z), spin = group(g);
-  const tyre = tube(0.68, 0.55, 0x17171a, 0, 0, 0, spin); tyre.rotation.z = Math.PI / 2;
-  const hub = tube(0.32, 0.58, 0xc9ced6, 0, 0, 0, spin, { metalness: 0.6, roughness: 0.3 }); hub.rotation.z = Math.PI / 2;
-  box(0.6, 0.5, 0.1, 0xc9ced6, 0, 0, 0, spin);
-  wheels.push({ g, spin, front: z < 0, flat: s < 0 && z > 0 });
-}
-box(1, 0.45, 0.9, 0x7a3b2e, SPOTS.seat[0], 0.22, SPOTS.seat[1], body); box(1, 0.9, 0.18, 0x7a3b2e, SPOTS.seat[0], 0.7, SPOTS.seat[1] + 0.5, body);
-box(W * 2, 0.45, 0.4, DARK, 0, 0.55, -L + 0.2, body);
-const steering = mesh(new THREE.TorusGeometry(0.4, 0.07, 10, 24), DARK, SPOTS.seat[0], 0.95, SPOTS.seat[1] - 0.55, body);
-steering.rotation.x = -0.9;
-const put = (name, y = 0) => group(body, SPOTS[name][0], y, SPOTS[name][1]);
-const tag = (g, text, y, size) => { const l = label(text, size); l.position.y = y; g.add(l); return l; };
-for (const [name, color, text] of [['sugar', 0xffffff, 'SUGAR'], ['syrup', 0xe8842c, 'SYRUP'], ['dye', 0x1fa8ff, 'BLUE DYE']]) {
-  const g = put(name);
-  box(0.9, 0.75, 1.1, 0x8a5a33, 0, 0.37, 0, g); box(0.95, 0.1, 1.15, 0x6b4327, 0, 0.78, 0, g);
-  for (let i = 0; i < 3; i++) ball(0.18, color, -0.25 + i * 0.25, 0.92, (i % 2) * 0.25 - 0.12, g);
-  tag(g, text, 1.5);
-}
-const pot = put('pot');
-box(1.3, 0.6, 1.3, 0x555b66, 0, 0.3, 0, pot); tube(0.55, 0.7, 0x9aa3b2, 0, 0.95, 0, pot, { metalness: 0.7, roughness: 0.3 });
-const soup = tube(0.49, 0.05, 0x333a44, 0, 1.31, 0, pot);
-const potDots = [0xffffff, 0xe8842c, 0x1fa8ff].map((c, i) => ball(0.14, c, -0.35 + i * 0.35, 1.9, 0, pot));
-const cookBar = box(1.3, 0.12, 0.12, 0x4ade80, 0, 2.25, 0, pot);
-const flames = Array.from({ length: 7 }, (_, i) => mesh(new THREE.ConeGeometry(0.26, 1, 8), i % 2 ? 0xffc02e : 0xff4a1c, Math.sin(i * 0.9) * 0.4, 1.7, Math.cos(i * 1.7) * 0.4, pot, { emissive: 0xaa3300 }));
-const fireLight = new THREE.PointLight(0xff7020, 0, 12); fireLight.position.y = 2; pot.add(fireLight);
-const rack = put('rack');
-box(1.3, 0.12, 1.5, TEAL, 0, 0.07, 0, rack); tag(rack, 'PACK HERE', 1.9);
-const stack = Array.from({ length: 8 }, (_, i) => box(0.55, 0.4, 0.6, 0x2fc4ff, -0.32 + (i % 2) * 0.64, 0.33 + Math.floor(i / 4) * 0.42, -0.34 + (Math.floor(i / 2) % 2) * 0.68, rack, { emissive: 0x0a3a55 }));
-const windowPane = box(0.08, 0.8, 1.5, 0xaee6ff, W + 0.02, 1.6, SPOTS.window[1], body, { transparent: true, opacity: 0.5 });
-const windowLabel = label('OPEN WINDOW'); windowLabel.position.set(W - 0.3, 2.3, SPOTS.window[1]); body.add(windowLabel);
-const spareMark = put('tire'); tube(0.55, 0.2, 0x17171a, 0, 0.1, 0, spareMark); const spareLabel = tag(spareMark, 'SPARE TYRE', 1.2);
-const waterMark = put('water'); tube(0.3, 0.6, 0x2b6fd6, 0, 0.3, 0, waterMark); const waterLabel = tag(waterMark, 'WATER', 1.2);
-const marker = group(rv), arrow = mesh(new THREE.ConeGeometry(0.45, 0.9, 4), 0xffd23f, 0, 0, 0, marker, { emissive: 0x886600 }); arrow.rotation.x = Math.PI;
-const steam = Array.from({ length: 6 }, () => ball(0.4, 0xffffff, 0, 0, 0, rv, { transparent: true, opacity: 0.55 }));
-const log = group(rv); { const t = tube(0.7, 11, 0x6b4a2f, 0, 0, 0, log); t.rotation.z = Math.PI / 2; for (const x of [-4, -1, 3]) { const br = tube(0.14, 1.6, 0x5a3d26, x, 0.8, 0, log); br.rotation.z = x * 0.2; ball(0.7, 0x3f7a3a, x + 0.1, 1.7, 0, log); } }
-const cop = group(rv);
-box(2.4, 0.8, 4, 0x20242e, 0, -0.75, 0, cop); box(2.2, 0.7, 2, 0xffffff, 0, 0, 0, cop);
-for (const s of [-1, 1]) for (const z of [-1.3, 1.3]) { const w = tube(0.45, 0.35, DARK, s * 1.2, -1.05, z, cop); w.rotation.z = Math.PI / 2; }
-const lights = [box(0.7, 0.22, 0.4, 0xff2020, -0.5, 0.48, 0, cop, { emissive: 0xcc0000 }), box(0.7, 0.22, 0.4, 0x2060ff, 0.5, 0.48, 0, cop, { emissive: 0x0040cc })];
-cop.position.set(-7, 0, 20);
-
-function person(color) {
-  const g = group(rv), b = group(g);
-  mesh(new THREE.CapsuleGeometry(0.34, 0.4, 6, 14), color, 0, 0.82, 0, b);
-  const head = group(b, 0, 1.55, 0);
-  ball(0.36, 0xf1c49a, 0, 0, 0, head);
-  for (const s of [-1, 1]) { ball(0.11, 0xffffff, s * 0.13, 0.05, 0.3, head); ball(0.055, 0x111111, s * 0.13, 0.05, 0.4, head); }
-  box(0.2, 0.05, 0.06, 0x7a2f2f, 0, -0.14, 0.34, head);
-  tube(0.26, 0.24, DARK, 0, 0.38, 0, head); tube(0.45, 0.05, DARK, 0, 0.27, 0, head);
-  const limb = (x, y, len, c) => { const pivot = group(b, x, y, 0); mesh(new THREE.CapsuleGeometry(0.11, len, 4, 8), c, 0, -len / 2 - 0.05, 0, pivot); return pivot; };
-  g.userData = { b, arms: [limb(-0.46, 1.12, 0.4, color), limb(0.46, 1.12, 0.4, color)], legs: [limb(-0.18, 0.5, 0.3, 0x2b3a55), limb(0.18, 0.5, 0.3, 0x2b3a55)], walk: 0 };
-  return g;
-}
-function thing(kind) {
-  const g = group(rv);
-  if (kind === 'sugar') { box(0.45, 0.55, 0.32, 0xffffff, 0, 0, 0, g); box(0.47, 0.18, 0.34, 0xff4d8d, 0, 0, 0, g); }
-  if (kind === 'syrup') { tube(0.22, 0.55, 0xe8842c, 0, 0, 0, g); tube(0.08, 0.2, 0x7a3b12, 0, 0.35, 0, g); }
-  if (kind === 'dye') ball(0.3, 0x1fa8ff, 0, 0, 0, g, { emissive: 0x06406a });
-  if (kind === 'box') { box(0.55, 0.45, 0.55, 0x2fc4ff, 0, 0, 0, g, { emissive: 0x0a3a55 }); box(0.57, 0.1, 0.57, 0xffd23f, 0, 0, 0, g); }
-  if (kind === 'ext') { tube(0.2, 0.7, 0xd81e1e, 0, 0.1, 0, g); box(0.3, 0.1, 0.1, DARK, 0.1, 0.5, 0, g); tag(g, 'EXTINGUISHER', 1, 2); }
-  if (kind === 'tire') { const t = mesh(new THREE.TorusGeometry(0.42, 0.2, 10, 20), 0x17171a, 0, 0.3, 0, g); t.rotation.x = 0.2; }
-  if (kind === 'water') { tube(0.3, 0.6, 0x2b6fd6, 0, 0.05, 0, g); box(0.2, 0.15, 0.2, 0xffffff, 0, 0.42, 0, g); }
-  if (kind === 'goat') { box(0.5, 0.45, 0.85, 0xeeeae0, 0, 0.1, 0, g); box(0.34, 0.34, 0.4, 0xeeeae0, 0, 0.5, 0.5, g); for (const s of [-1, 1]) { mesh(new THREE.ConeGeometry(0.06, 0.3, 6), 0x7a6a50, s * 0.11, 0.8, 0.45, g); ball(0.05, 0x111111, s * 0.1, 0.56, 0.71, g); for (const z of [-0.3, 0.3]) box(0.1, 0.35, 0.1, 0x6a5a48, s * 0.18, -0.25, z, g); } }
-  return g;
-}
-
-function resize() {
-  renderer.setSize(innerWidth, innerHeight, false);
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-}
+const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true, powerPreference: 'high-performance' });
+let sharp = Math.min(devicePixelRatio, 1.5);
+renderer.setPixelRatio(sharp); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.autoClear = false;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(74, 1, 0.05, 1500); scene.add(camera);
+const sun = new THREE.DirectionalLight(0xffffff, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 140 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target);
+const beams = [-1, 1].map((s) => { const l = new THREE.SpotLight(0xfff1cc, 0, 70, 0.5, 0.6, 1.1); l.position.set(s * 1.4, 0.35, -7.3); l.target.position.set(s * 1.8, -1.6, -24); return l; });
+const van = makeVan(); scene.add(van.group); for (const l of beams) van.group.add(l, l.target);
+const fx = makeEffects(scene), rope = makeRope(scene);
+const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 74; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
-// ---------- sound ----------
-let audio;
-function play(name) {
-  if (!audio) return;
-  const tone = (f, to, time, type = 'square', delay = 0, vol = 0.07) => {
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay;
-    o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + time);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + time);
-    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + time);
-  };
-  ({ grab: () => tone(400, 600, 0.08), throw: () => tone(300, 900, 0.15, 'sine'), plop: () => tone(500, 120, 0.2, 'sine', 0, 0.15), bonk: () => tone(220, 70, 0.18, 'triangle', 0, 0.2), crash: () => { tone(160, 30, 0.45, 'sawtooth', 0, 0.2); tone(90, 25, 0.5, 'square'); },
-    ding: () => { tone(880, 880, 0.15, 'sine'); tone(1320, 1320, 0.3, 'sine', 0.1); }, horn: () => { tone(330, 330, 0.3); tone(415, 415, 0.3); }, siren: () => { for (let i = 0; i < 4; i++) tone(600, 1000, 0.5, 'sine', i * 0.55); }, goat: () => { for (let i = 0; i < 5; i++) tone(520 - i * 15, 420, 0.09, 'sawtooth', i * 0.09); } })[name]?.();
+// your own hands
+const hands = group(camera), palms = [];
+function dressHands() {
+  hands.clear(); palms.length = 0;
+  for (const s of [-1, 1]) { const h = group(hands), suit = mat(SUITS[cleanLook(my).suit], { roughness: 0.62 }), glove = mat(0x4aa3e0, { roughness: 0.5 }); box(0.105, 0.1, 0.13, glove, 0, 0, 0, h, 0.035); box(0.035, 0.05, 0.07, glove, -s * 0.06, 0.03, -0.01, h, 0.015); box(0.115, 0.115, 0.05, 0x2a2d36, 0, 0, 0.085, h, 0.02); box(0.13, 0.13, 0.42, suit, 0, 0, 0.31, h, 0.045); h.userData.s = s; h.position.set(s * 0.3, -0.5, -0.4); h.traverse((o) => { o.castShadow = false; }); palms.push(h); }
 }
+const grip = group(camera); let gripKind = '';
+const copShow = group(van.group); { const g = group(copShow), k = mat(0x15181f, { metalness: 0.5, roughness: 0.25 }), w = mat(0xf4f5f7, { metalness: 0.3, roughness: 0.3 }); box(1.9, 0.55, 4.6, k, 0, 0.62, 0, g, 0.14); box(1.92, 0.4, 1.7, w, 0, 0.66, 0.1, g, 0.06); box(1.6, 0.55, 2.3, mat(0x1c2733, { roughness: 0.05 }), 0, 1.12, 0.2, g, 0.16); box(1.55, 0.08, 1.7, w, 0, 1.4, 0.25, g, 0.03); for (const x of [-0.85, 0.85]) for (const z of [-1.5, 1.5]) tube(0.36, 0.28, 0x141416, x, 0.36, z, g, 0.36, 0, Math.PI / 2); bake(g); }
+const copLights = [[-0.45, 0xff2020], [0.45, 0x2050ff]].map(([x, c]) => box(0.7, 0.14, 0.26, mat(c, GLOW(c, 3)), x, 1.52, 0.2, copShow, 0.04));
+const cop = person({ suit: 5, skin: 1, hat: 3, face: 3 }); cop.position.set(1.0, 0.32, -0.3); cop.rotation.y = -Math.PI / 2; copShow.add(cop);
+const arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), new THREE.MeshBasicMaterial({ color: 0xffd23f, depthTest: false, transparent: true, toneMapped: false })); arrow.renderOrder = 9; arrow.scale.y = 1.5; scene.add(arrow);
+const mine = person(my, true); scene.add(mine); // nobody sees your own body, but it has a shadow
+const driverBody = group(van.group); let driverMe = null;
 
-// ---------- buttons ----------
-// ix, iz are the keys as pressed (the driver uses them); mx, mz are the same turned to where the camera looks
-const me = { ix: 0, iz: 0, mx: 0, mz: 0, act: false, grabs: 0, acts: 0, jumps: 0 };
-const keys = new Set();
-const cam = { yaw: 0, pitch: 0.55, dist: 9 };
-const fromKeys = () => {
-  const k = (...c) => (c.some((x) => keys.has(x)) ? 1 : 0);
-  me.ix = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft');
-  me.iz = k('KeyS', 'ArrowDown') - k('KeyW', 'ArrowUp');
-};
-const turnToCamera = () => {
-  const n = Math.max(1, Math.hypot(me.ix, me.iz)), c = Math.cos(cam.yaw), s = Math.sin(cam.yaw);
-  me.mx = (me.ix * c + me.iz * s) / n; me.mz = (me.iz * c - me.ix * s) / n;
-};
+// the character next to the menu
+const stage = new THREE.Scene(), stageCam = new THREE.PerspectiveCamera(30, 1, 0.1, 20); stageCam.position.set(0, 1.35, 5.1); stageCam.lookAt(0, 1.03, 0);
+stage.add(new THREE.HemisphereLight(0xdff2ff, 0x59402a, 2.6)); { const l = new THREE.DirectionalLight(0xffffff, 3); l.position.set(2, 4, 4); stage.add(l); }
+let model = null; const redress = () => { if (model) stage.remove(model); model = person(my); model.rotation.y = Math.PI; stage.add(model); dressHands(); if (driverMe) { driverBody.remove(driverMe); driverMe = null; } };
+
+// ---------- state ----------
+let R = null, sim = null, S = null, land = null, landKey = '', room = null, host = true, myId = 0, lobby = [], running = false, demo = true, left = 0, me = newBody(), aim = null, goal = null, time = 0, sentAt = 0, paused = false;
+const roadProps = new Map(), people = new Map(), things = new Map(), propMesh = new Map(), templates = new Map(), snaps = []; let clock = 0;
+const bag = new THREE.Group(); { const g = group(bag); box(0.5, 0.34, 0.2, 0x5c3a21, 0, 0, 0, g, 0.05); box(0.52, 0.05, 0.22, mat(0xd8a531, STEEL), 0, 0.04, 0, g, 0.02); for (let i = 0; i < 3; i++) box(0.26, 0.05, 0.13, 0x59b368, -0.08 + i * 0.08, 0.2 + i * 0.02, 0, g, 0.01); bake(g); }
+const bags = [];
+
+async function prepare(seed, biome) { // the land of a trip
+  const key = `${seed},${biome}`; if (landKey === key) return; landKey = key;
+  const next = await buildLand(renderer, seed, biome); if (landKey !== key) return next.free();
+  land?.free(); land = next; scene.add(land.group); const k = land.sky;
+  scene.background = scene.environment = null; scene.background = k.texture; scene.environment = k.env; scene.environmentIntensity = k.light * 0.8; scene.fog = new THREE.Fog(k.fog, 120, 780); sun.color.set(k.sun); sun.intensity = k.power; renderer.toneMappingExposure = k.exposure;
+  for (const l of beams) l.intensity = land.world.biome.dark ? 260 : 0; for (const l of van.lamps) l.intensity = land.world.biome.dark ? 8 : 9;
+}
+function clean() { for (const m of [people, things, propMesh]) { for (const o of m.values()) (o.g || o).removeFromParent(); m.clear(); } for (const b of bags) b.removeFromParent(); bags.length = 0; roadProps.clear(); snaps.length = 0; S = null; aim = goal = null; }
+function begin(seed, players, wanted) { // the owner starts a trip
+  sim?.free(); clean(); me = newBody(); left = 0;
+  sim = createSim(R, players, seed, wanted); prepare(sim.seed, sim.biome);
+}
+async function startDemo() { running = false; demo = true; begin(Math.floor(Math.random() * 1e9), [{ id: 0, name: '' }]); sim.land.troubles.length = 0; }
+
+// ---------- keys, mouse, fingers ----------
+const keys = new Set(), touch = matchMedia('(pointer: coarse)').matches, stick = { x: 0, z: 0 }; let using = false, charge = -1, jump = false, look = null, finger = null;
+if (touch) document.body.classList.add('touch');
+const locked = () => document.pointerLockElement === $('game');
+const lock = () => { if (!touch) try { $('game').requestPointerLock()?.catch?.(() => {}); } catch { /* not allowed right now */ } };
+const act = (a, more = {}) => { if (host) doIt(0, { a, ...more }); else room?.send({ type: 'do', a, ...more }); };
+function doIt(id, m) { if (!sim || !running) return; const d = Array.isArray(m.dir) && m.dir.length === 3 ? m.dir.map((v) => clamp(Number(v) || 0, -1, 1)) : undefined; if (m.a === 'use') sim.use(id, String(m.id)); if (m.a === 'throw') sim.throw(id, Number(m.power) || 0, d); if (m.a === 'horn') sim.horn(id); if (m.a === 'rescue') sim.rescue(id); }
+const facing = () => camera.getWorldDirection(new THREE.Vector3()).toArray();
+const holding = () => S?.items.find((i) => i.by === myId)?.kind || (S?.hook.by === myId ? 'hook' : '');
+function press() { using = true; if (!S || !running || me.stun > 0) return; if (aim && !aim.info && !aim.hold) { act('use', { id: aim.id }); kick = 1; } else if (!aim && holding()) act('throw', { power: 0, dir: facing() }); }
+function fire(down) {
+  if (!S || !running) return;
+  if (S.driver === myId) { if (down) act('horn'); return; }
+  if (down) { if (aim?.hold || holding() === 'ext') using = true; else charge = 0; return; }
+  if (charge >= 0) { const full = Math.min(1, charge / 0.7); act('throw', { power: holding() ? 3 + full * 8 : 1, dir: facing() }); kick = 1; } charge = -1; using = false;
+}
 addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
-  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-  keys.add(e.code); fromKeys();
-  if (e.repeat) return;
-  if (e.code === 'KeyE') me.grabs++;
-  if (e.code === 'Space') me.jumps++;
-  if (e.code === 'KeyF') { me.acts++; me.act = true; }
+  if (e.target.tagName === 'INPUT') return; if (['Space', 'Tab'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; keys.add(e.code);
+  if (!running) return; if (e.code === 'KeyE') press(); if (e.code === 'Space') jump = true; if (e.code === 'KeyG' || e.code === 'KeyQ') act('throw', { power: 0, dir: facing() }); if (e.code === 'KeyF') fire(true); if (e.code === 'KeyR') act('rescue'); if (e.code === 'KeyH') $('help').hidden = !$('help').hidden; if (e.code === 'KeyP') pause(true);
 });
-addEventListener('keyup', (e) => { keys.delete(e.code); fromKeys(); if (e.code === 'KeyF') me.act = false; });
-addEventListener('blur', () => { keys.clear(); fromKeys(); me.act = false; });
+addEventListener('keyup', (e) => { keys.delete(e.code); if (e.code === 'KeyE') using = false; if (e.code === 'KeyF') fire(false); });
+addEventListener('blur', () => { keys.clear(); using = false; charge = -1; });
 addEventListener('contextmenu', (e) => e.preventDefault());
-// drag to look around, wheel to move closer, click to throw
-let look = null;
-$('game').addEventListener('pointerdown', (e) => { look = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0 }; $('game').setPointerCapture(e.pointerId); });
-$('game').addEventListener('pointermove', (e) => {
-  if (e.pointerId !== look?.id) return;
-  const dx = e.clientX - look.x, dy = e.clientY - look.y;
-  look.x = e.clientX; look.y = e.clientY; look.moved += Math.abs(dx) + Math.abs(dy);
-  cam.yaw -= dx * 0.006; cam.pitch = Math.max(0.15, Math.min(1.35, cam.pitch + dy * 0.004));
-});
-$('game').addEventListener('pointerup', (e) => { if (e.pointerId === look?.id && look.moved < 8 && e.pointerType === 'mouse') { me.acts++; } look = null; });
-addEventListener('wheel', (e) => (cam.dist = Math.max(5, Math.min(18, cam.dist + Math.sign(e.deltaY)))), { passive: true });
-if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
-let finger = null;
-const pad = $('pad'), nub = pad.firstElementChild;
-const stick = (e) => {
-  if (e.pointerId !== finger) return;
-  const r = pad.getBoundingClientRect(), x = e.clientX - r.x - r.width / 2, z = e.clientY - r.y - r.height / 2, d = Math.hypot(x, z), k = d > 45 ? 45 / d : 1;
-  me.ix = d > 12 ? (x * k) / 45 : 0; me.iz = d > 12 ? (z * k) / 45 : 0;
-  nub.style.translate = `${x * k}px ${z * k}px`;
-};
-pad.onpointerdown = (e) => { finger = e.pointerId; pad.setPointerCapture(finger); stick(e); };
-pad.onpointermove = stick;
-pad.onpointerup = pad.onpointercancel = () => { finger = null; me.ix = me.iz = 0; nub.style.translate = '0 0'; };
-$('bGrab').onpointerdown = () => me.grabs++;
-$('bJump').onpointerdown = () => me.jumps++;
-$('bAct').onpointerdown = () => { me.acts++; me.act = true; };
-$('bAct').onpointerup = $('bAct').onpointercancel = () => (me.act = false);
+const turnHead = (dx, dy) => { me.yaw -= dx; me.pitch = clamp(me.pitch - dy, -1.5, 1.5); if (me.seat) me.yaw = clamp(me.yaw, -2.4, 2.4); sway.x += dx; sway.y += dy; };
+document.addEventListener('mousemove', (e) => { if (locked() && running) turnHead(e.movementX * 0.0021 * my.sense, e.movementY * 0.0021 * my.sense); });
+document.addEventListener('pointerlockchange', () => { if (!locked() && running && !touch) pause(true); });
+$('game').addEventListener('pointerdown', (e) => { if (!running) return; if (e.pointerType === 'mouse') { if (!locked()) lock(); if (e.button === 0) { if (locked() || !look) fire(true); } if (e.button === 2) press(); } look = { id: e.pointerId, x: e.clientX, y: e.clientY }; $('game').setPointerCapture(e.pointerId); });
+$('game').addEventListener('pointermove', (e) => { if (look?.id !== e.pointerId || locked()) return; turnHead((e.clientX - look.x) * 0.005 * my.sense, (e.clientY - look.y) * 0.005 * my.sense); look.x = e.clientX; look.y = e.clientY; });
+const letGo = (e) => { if (e.pointerType === 'mouse') { if (e.button === 0) fire(false); if (e.button === 2) using = false; } if (look?.id === e.pointerId) look = null; }; $('game').addEventListener('pointerup', letGo); $('game').addEventListener('pointercancel', letGo);
+const pad = $('pad'), nub = pad.firstElementChild, drag = (e) => { if (e.pointerId !== finger) return; const r = pad.getBoundingClientRect(), x = e.clientX - r.x - r.width / 2, z = e.clientY - r.y - r.height / 2, d = Math.hypot(x, z), k = d > 48 ? 48 / d : 1; stick.x = d > 9 ? (x * k) / 48 : 0; stick.z = d > 9 ? -(z * k) / 48 : 0; nub.style.translate = `${x * k}px ${z * k}px`; };
+pad.onpointerdown = (e) => { finger = e.pointerId; pad.setPointerCapture(finger); drag(e); }; pad.onpointermove = drag; pad.onpointerup = pad.onpointercancel = () => { finger = null; stick.x = stick.z = 0; nub.style.translate = '0 0'; };
+$('bUse').onpointerdown = press; $('bUse').onpointerup = $('bUse').onpointercancel = () => (using = false); $('bAct').onpointerdown = () => fire(true); $('bAct').onpointerup = $('bAct').onpointercancel = () => fire(false); $('bJump').onpointerdown = () => (jump = true); $('bPause').onclick = () => pause(true);
+function pause(on) { if (on && !running) return; paused = on; $('pause').hidden = !on; if (on) { keys.clear(); using = false; charge = -1; if (locked()) document.exitPointerLock(); } else lock(); }
+$('resume').onclick = () => pause(false); $('quit').onclick = () => { if (room) location.reload(); else { paused = false; $('pause').hidden = true; startDemo(); show('menu'); } };
 
 // ---------- the room ----------
-let sim = null, room = null, host = true, myId = 0, snap = null, lobby = [], running = false;
-const inputs = new Map();
-const myName = () => $('name').value.trim() || `Player ${myId + 1}`;
-const show = (id) => { for (const p of ['menu', 'lobby', 'end']) $(p).hidden = p !== id; $('hud').hidden = !running; };
-const sound0 = () => { audio ||= new AudioContext(); audio.resume(); };
-function roster() {
-  $('players').replaceChildren(...lobby.map((p) => Object.assign(document.createElement('li'), { textContent: p.name })));
-}
-function start() {
-  if (room) room.open = false;
-  inputs.clear();
-  me.grabs = me.acts = me.jumps = 0;
-  sim = createSim(lobby.map((p) => ({ ...p })));
-  running = true; show(null);
-}
-const state = () => ({ type: 'state', seed: sim.seed, rv: sim.rv, left: sim.left, shake: sim.shake, racked: sim.racked, goal: sim.goal, msg: sim.msgT > 0 ? sim.msg : '', driver: sim.driver, swapIn: sim.swapIn, pot: sim.pot, cops: sim.cops, leak: sim.leak, over: sim.over, events: sim.events, trouble: sim.trouble, hit: sim.hit,
-  players: sim.players.map(({ id, name, color, x, y, z, vx, vz, dir, stun }) => ({ id, name, color, x, y, z, vx, vz, dir, stun })), items: sim.items.map(({ id, kind, x, y, z, vx, vz, held }) => ({ id, kind, x, y, z, vx, vz, held })) });
-function fail(text) { room = null; sim = null; running = false; host = true; myId = 0; $('note').textContent = text; show('menu'); }
-
-$('solo').onclick = () => { sound0(); host = true; myId = 0; room = null; lobby = [{ id: 0, name: myName() }]; $('again').hidden = false; $('endWait').hidden = true; start(); };
+const inputs = new Map(), myName = () => $('name').value.trim().slice(0, 10) || `Cook ${myId + 1}`, mySelf = () => ({ id: myId, name: myName(), look: cleanLook(my) });
+const show = (id) => { for (const p of ['menu', 'lobby', 'end']) $(p).hidden = p !== id; $('hud').hidden = !running; $('stage').hidden = running || id === 'end' || !id; document.body.classList.toggle('playing', running); };
+const roster = () => $('players').replaceChildren(...lobby.map((p) => { const li = document.createElement('li'), dot = document.createElement('i'); dot.style.background = `#${SUITS[cleanLook(p.look).suit].toString(16).padStart(6, '0')}`; li.append(dot, p.name); return li; }));
+function start() { if (room) room.open = false; inputs.clear(); demo = false; begin(undefined, lobby.map((p) => ({ ...p }))); running = true; show(null); const all = sim.out(1, true); if (room) room.send({ ...all, type: 'start' }); $('help').hidden = false; clearTimeout(start.t); start.t = setTimeout(() => ($('help').hidden = true), 14000); lock(); }
+function fail(text) { room = null; host = true; myId = 0; startDemo(); $('note').textContent = text; show('menu'); if (locked()) document.exitPointerLock(); }
+const enter = () => { wake(); my.name = $('name').value.trim(); save(); };
+$('solo').onclick = () => { if (!R) return; enter(); host = true; myId = 0; room = null; lobby = [mySelf()]; $('again').hidden = false; $('endWait').hidden = true; start(); };
 $('host').onclick = () => {
-  sound0(); host = true; myId = 0; $('note').textContent = 'Opening a room…';
+  if (!R) return; enter(); host = true; myId = 0; $('note').textContent = 'Opening a room…';
   room = hostRoom({
-    ready: (code) => { lobby = [{ id: 0, name: myName() }]; $('roomCode').textContent = code; $('start').hidden = false; $('wait').hidden = true; $('again').hidden = false; $('endWait').hidden = true; $('note').textContent = ''; roster(); show('lobby'); },
-    fail,
-    join: (id, name) => { lobby.push({ id, name }); roster(); room.send({ type: 'lobby', players: lobby }); },
-    leave: (id) => { lobby = lobby.filter((p) => p.id !== id); inputs.delete(id); sim?.leave(id); roster(); room.send({ type: 'lobby', players: lobby }); },
-    data: (id, m, join) => {
-      if (m.type === 'hello' && !lobby.some((p) => p.id === id)) join(id, String(m.name || `Player ${id + 1}`).slice(0, 10));
-      if (m.type === 'input') { const n = (v) => Math.max(-1, Math.min(1, Number(v) || 0)); inputs.set(id, { ix: n(m.ix), iz: n(m.iz), mx: n(m.mx), mz: n(m.mz), act: !!m.act, grabs: m.grabs | 0, acts: m.acts | 0, jumps: m.jumps | 0 }); }
-    },
+    ready: (code) => { lobby = [mySelf()]; $('roomCode').textContent = code; $('start').hidden = false; $('wait').hidden = true; $('again').hidden = false; $('endWait').hidden = true; $('note').textContent = ''; roster(); show('lobby'); }, fail,
+    join: (id, m) => { lobby.push({ id, name: String(m.name || `Cook ${id + 1}`).slice(0, 10), look: cleanLook(m.look) }); roster(); room.send({ type: 'lobby', players: lobby }); },
+    leave: (id) => { lobby = lobby.filter((p) => p.id !== id); if (running) sim?.leave(id); roster(); room.send({ type: 'lobby', players: lobby }); },
+    data: (id, m, join) => { if (m.type === 'hello' && !lobby.some((p) => p.id === id)) join(id, m); if (m.type === 'tell' && running && Array.isArray(m.p)) sim?.tell(id, m); if (m.type === 'do') doIt(id, m); },
   });
 };
 $('joinForm').onsubmit = (e) => {
-  e.preventDefault();
-  if ($('code').value.trim().length !== 5) return ($('note').textContent = 'A room code has 5 letters.');
-  sound0(); host = false; $('note').textContent = 'Joining…';
-  room = joinRoom($('code').value.trim(), {
-    fail, gone: () => fail('The room owner left.'),
-    data: (m) => {
-      if (m.type === 'welcome') { myId = m.id; room.send({ type: 'hello', name: myName() }); $('roomCode').textContent = $('code').value.toUpperCase(); $('start').hidden = true; $('wait').hidden = false; $('again').hidden = true; $('endWait').hidden = false; $('note').textContent = ''; show('lobby'); }
-      if (m.type === 'lobby') { lobby = m.players; roster(); }
-      if (m.type === 'state') {
-        if (!running && !m.over) { running = true; show(null); }
-        snap = m;
-        for (const n of m.events) play(n);
-        if (m.over && running) finish(m.over);
-      }
-    },
-  });
+  e.preventDefault(); const code = $('code').value.trim().toUpperCase(); if (code.length !== 5) return ($('note').textContent = 'A room code has 5 letters.');
+  enter(); host = false; $('note').textContent = 'Joining…';
+  room = joinRoom(code, { fail, gone: () => fail('The room owner left.'), data: (m) => {
+    if (m.type === 'welcome') { myId = m.id; const { name, look: l } = mySelf(); room.send({ type: 'hello', name, look: l }); $('roomCode').textContent = code; $('start').hidden = true; $('wait').hidden = false; $('again').hidden = true; $('endWait').hidden = false; $('note').textContent = ''; show('lobby'); }
+    if (m.type === 'lobby') { lobby = m.players; roster(); }
+    if (m.type === 'start') { sim?.free(); sim = null; clean(); me = newBody(); demo = false; running = true; prepare(m.seed, m.biome); show(null); $('help').hidden = false; setTimeout(() => ($('help').hidden = true), 14000); lock(); }
+    if (m.type === 'start' || m.type === 'state') { if (demo) return; const q = m.players.find((p) => p.id === myId); if (m.type === 'start' && q) { me.p = [...q.p]; me.tele = q.tele; me.knocks = q.knock.n; } snaps.push(m); if (snaps.length > 12) snaps.shift(); for (const o of m.props) roadProps.set(o.i, o); for (const i of m.gone) roadProps.delete(i); for (const n of m.events || []) hear(n); if (m.over && running) finish(m.over); }
+  } });
 };
-$('start').onclick = $('again').onclick = () => start();
+$('start').onclick = $('again').onclick = start; $('toMenu').onclick = () => { if (room) location.reload(); else { startDemo(); show('menu'); } };
 function finish(o) {
-  running = false;
-  $('endTitle').textContent = o.won ? 'PAID! 💰' : 'THE BUYER IS ANGRY';
-  $('endText').textContent = `${o.late ? 'Too slow. ' : ''}You delivered ${o.boxes} of ${o.goal} boxes.`;
-  show('end');
+  running = false; paused = false; $('pause').hidden = true; if (locked()) document.exitPointerLock();
+  $('endTitle').textContent = o.won ? 'DEAL!' : o.late ? 'TOO LATE!' : 'THE BUYER IS ANGRY'; $('stars').textContent = '★★★'.slice(0, o.stars) + '☆☆☆'.slice(0, 3 - o.stars); $('money').textContent = `$${o.money.toLocaleString('en')}`;
+  $('endText').textContent = `${o.boxes} of ${o.goal} boxes delivered${o.boxes ? ` · ${o.purity}% pure` : ''}`; $('awards').replaceChildren(...o.awards.map((t) => Object.assign(document.createElement('li'), { textContent: t }))); if (o.money > (my.best || 0)) { my.best = o.money; save(); } $('best').textContent = `Your best: $${(my.best || 0).toLocaleString('en')}`; show('end'); play(o.won ? 'cash' : 'fail');
+}
+
+// the wardrobe
+const dress = (k, list, by) => { my[k] = (((my[k] | 0) + by) % list.length + list.length) % list.length; save(); redress(); };
+for (const [k, list] of [['suit', SUITS], ['skin', SKINS], ['hat', HATS], ['face', FACES]]) { const row = document.createElement('div'), a = document.createElement('button'), b = document.createElement('button'), l = document.createElement('span'); a.textContent = '‹'; b.textContent = '›'; l.textContent = k; a.ariaLabel = `previous ${k}`; b.ariaLabel = `next ${k}`; a.onclick = () => dress(k, list, -1); b.onclick = () => dress(k, list, 1); row.append(a, l, b); $('wardrobe').append(row); }
+$('name').value = my.name; $('sense').value = my.sense; $('volume').value = my.volume; $('sense').oninput = () => { my.sense = +$('sense').value; save(); }; $('volume').oninput = () => { my.volume = +$('volume').value; setVolume(my.volume); save(); }; setVolume(my.volume);
+
+// ---------- what to do next ----------
+function nextStep() {
+  const hold = holding(), t = S.trouble, P = S.pot, still = Math.abs(S.rv.speed) < 1.2, tool = (k, id, text) => { if (hold === k) return { id, text }; if (hold) return { id: SPOT[hold] || HOME[hold] ? hold : '', text: `Put the ${NAMES[hold].toLowerCase()} away (G drops it)` }; const it = S.items.find((i) => i.kind === k); return { item: it, text: it && it.by !== null ? `Someone has the ${NAMES[k].toLowerCase()}` : `Get the ${NAMES[k].toLowerCase()}` }; };
+  if (S.driver === myId) { if (t) { if (t.kind === 'mud') return { text: S.hook.on !== null ? 'FULL GAS!' : 'Keep the gas on while the crew pushes' }; if (t.kind === 'tree') return { text: S.hook.on !== null ? 'Hooked: REVERSE to pull the log away' : S.solo ? 'Stop. Leave the seat (E), get the chainsaw' : 'Stop here and let the crew cut the log' }; return { text: still ? (S.solo ? 'Leave the seat (E) and fix it' : 'Wait, your crew is fixing it') : 'STOP the RV!' }; } return { text: `Drive to the buyer · ${Math.max(0, Math.round((1 - S.progress) * 2.2 * 10) / 10)} km` }; }
+  if (P.fire) return tool('ext', 'pot', 'Spray the fire! (hold)');
+  if (t && t.kind === 'mud') return S.hook.on !== null ? { text: 'Rope is on. The driver pulls you out!' } : hold === 'hook' ? { prop: 'stump', text: 'Hook the stump ahead' } : hold ? tool('none') : { id: 'push', text: 'Go out the back and push, or use the winch' };
+  if (t && still && t.kind === 'tire') return t.step === 1 ? tool('tire', 'wheel', 'Outside, back left: put the spare on') : tool('wrench', 'wheel', t.step ? 'Outside, back left: tighten it (hold)' : 'Outside, back left: unscrew the flat tyre (hold)');
+  if (t && still && t.kind === 'engine') return tool('water', 'hood', 'Outside, at the front: pour in the water (hold)');
+  if (t && still && t.kind === 'fuel') return tool('gas', 'cap', 'Outside, left side: fill the tank (hold)');
+  if (t && still && t.kind === 'tree') return S.hook.on !== null ? { text: 'The driver must REVERSE now' } : hold === 'hook' ? { prop: 'log', text: 'Hook the log' } : { ...tool('saw', '', 'Outside, on the road: cut the log (hold)'), ...(hold === 'saw' ? { prop: 'log' } : {}) };
+  if (S.vent) return hold ? { text: 'Drop what you hold (G), then climb on the roof' } : { id: 'vent', text: 'Back door, ladder, roof: clear the vent!' };
+  if (!t && !me.f && !['goat', 'hook'].includes(hold)) return { text: 'Run back to the RV!' };
+  const goat = S.items.find((i) => i.kind === 'goat'); if (hold === 'goat') return { id: 'back', text: 'Open the door and throw the goat out!' }; if (goat && !hold) return { item: goat, text: 'Catch that goat!' };
+  if (hold === 'box') return { id: 'rack', text: 'Pack the box' }; if (hold === 'slab') return { id: 'table', text: S.table ? 'The table is full: smash first (G drops)' : 'Slab on the smash table' }; if (hold === 'tray') return { id: 'cooler', text: 'Into the freezer' }; if (hold === 'hook') return { id: 'winch', text: 'Put the hook back' };
+  if (TOOLS.includes(hold)) return { id: hold, text: `Hang up the ${NAMES[hold].toLowerCase()}` };
+  if (FOOD.includes(hold)) return P.has.includes(hold) || P.done ? { text: 'Not needed now. Drop it (G)' } : { id: 'pot', text: `${NAMES[hold]} into the pot` };
+  const loose = S.items.find((i) => i.kind === 'box' && i.by === null); if (loose) return { item: loose, text: 'Take the candy box' };
+  const full = P.has.length === 3; if (full && !P.done && (P.temp > 138 ? P.heat > 1 : P.heat < 2 && P.temp < 118)) return { id: 'knob', text: P.temp > 138 ? 'TOO HOT! Turn the heat down' : 'Turn the heat up' };
+  if (P.done) return { id: 'pot', text: 'Pour the batch into a tray' }; if (S.table) return { id: 'table', text: 'SMASH it into candy!' }; if (S.cool.some((c) => c?.t >= 1)) return { id: 'cooler', text: 'Take the frozen slab' };
+  if (S.rack.length >= S.goal) return { text: 'All packed! Extra boxes are extra money' };
+  if (!full) { const f = FOOD.find((k) => !P.has.includes(k)); return { id: f, text: `Get ${NAMES[f].toLowerCase()}` }; }
+  return { id: 'pot', text: P.heat === 3 ? 'Watch the heat, then turn it down' : 'Cooking…' };
+}
+const spotOf = (g) => { if (!g) return null; if (g.item) return g.item.by === null ? { c: g.item.p, f: g.item.f } : null; if (g.prop) { const o = [...roadProps.values()].filter((p) => p.kind === g.prop).sort((a, b) => far2(a.p) - far2(b.p))[0]; return o ? { c: (holding() === 'hook' && o.end) || o.p, f: 0 } : null; } const c = SPOT[g.id] || HOME[g.id]; return c ? { c, f: 1 } : null; };
+const far2 = (p) => (p[0] - S.rv.p[0]) ** 2 + (p[2] - S.rv.p[2]) ** 2;
+
+// ---------- drawing the trip ----------
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), sway = { x: 0, y: 0 }; let kick = 0, shake = 0;
+const inVan = (p) => van.group.localToWorld(v1.fromArray(p)).toArray();
+const template = (kind, make) => { if (!templates.has(kind)) templates.set(kind, make(kind)); return templates.get(kind).clone(); };
+function hear([n, x, y, z]) { const d = x === undefined ? 0 : camera.position.distanceTo(v1.set(x, y, z)); play(n, demo ? 0 : 1 / (1 + d * d * 0.012)); const p = [x, y, z]; if (x === undefined) return; if (n === 'smash') fx.spray('gem', p, 1), fx.spray('gem', inVan([-1.5, 1, 0.5]), 22, [0, 2, 0], 1.6); if (n === 'crash' && d < 14) { shake = 1; fx.spray('spark', p, 14, [0, 2, 0], 4); } if (n === 'bonk') fx.spray('star', [x, y + 1.7, z], 9, [0, 1, 0], 1.6); if (n === 'cash') fx.spray('cash', [x, y + 0.6, z], 16, [0, 3, 0], 1.6); if (n === 'plop') fx.spray('steam', inVan([1.55, 1.35, -1.6]), 5, [0, 1, 0], 0.4); if (n === 'bang') { shake = 1; fx.spray('dust', inVan([-1.9, -0.8, 3]), 16, [0, 1, 0], 3); } }
+
+function drawTrip(dt) {
+  const rv = S.rv; van.group.position.fromArray(rv.p); van.group.quaternion.fromArray(rv.q); van.group.updateMatrixWorld(); van.update(S, dt, time);
+  const driving = S.driver === myId && !demo;
+  // people
+  for (const [id, o] of people) if (!S.players.some((p) => p.id === id)) { o.g.removeFromParent(); people.delete(id); }
+  for (const p of S.players) {
+    if (p.id === myId || demo) continue; let o = people.get(p.id);
+    if (!o) { const g = person(p.look), l = tagSprite(p.name, '#ffe28a'); l.position.y = 2.15; g.add(l); people.set(p.id, (o = { g, f: -1, l })); }
+    const parent = p.f ? van.group : scene; if (o.f !== p.f) { parent.add(o.g); o.f = p.f; }
+    const seat = p.id === S.driver; o.g.position.fromArray(p.p); o.g.rotation.y = seat ? 0 : p.yaw; o.l.position.y = seat ? 1.7 : p.stun > 0 ? 1.1 : 2.15;
+    pose(o.g, p, dt, { seat, hold: S.items.some((i) => i.by === p.id) || S.hook.by === p.id, work: !!p.on, steer: rv.steer });
+    if (p.on) working(p.on, dt, p);
+  }
+  // your own shadow, and your body at the wheel
+  mine.visible = !driving && !demo; if (mine.visible) { const w = toWorld(me, rv); mine.position.fromArray(w); mine.rotation.y = me.yaw + (me.f ? Math.atan2(-v2.set(0, 0, -1).applyQuaternion(q1.fromArray(rv.q)).x, -v2.z) : 0); pose(mine, { move: me.moved, pitch: me.pitch, stun: me.stun, act: 0, air: !me.ground }, dt, { hold: !!holding() }); }
+  if (driving && !driverMe) { driverMe = person(my); driverMe.userData.head.visible = false; driverMe.position.fromArray(SEAT); driverMe.position.z += 0.06; driverBody.add(driverMe); } driverBody.visible = driving; if (driving) pose(driverMe, { move: 0, pitch: 0, stun: 0, act: 0 }, dt, { seat: true, steer: rv.steer });
+  if (demo && !driverMe) { driverMe = person(my); driverMe.position.fromArray(SEAT); driverBody.add(driverMe); } if (demo) { driverBody.visible = true; driverMe.userData.head.visible = true; pose(driverMe, { move: 0, pitch: 0, stun: 0, act: 0 }, dt, { seat: true, steer: rv.steer }); }
+  // a cousin drives when you play alone
+  if (S.solo && S.driver < 0 && !demo) { let o = people.get('cousin'); if (!o) { const g = person({ suit: 6, skin: 0, hat: 1, face: 1 }); g.position.fromArray(SEAT); van.group.add(g); people.set('cousin', (o = { g })); } o.g.visible = true; pose(o.g, { move: 0, pitch: Math.sin(time) * 0.1, stun: 0, act: 0 }, dt, { seat: true, steer: rv.steer }); S.players.some((p) => p.id === 'cousin'); }
+  // things
+  for (const [id, o] of things) if (!S.items.some((i) => i.id === id)) { o.g.removeFromParent(); things.delete(id); }
+  for (const it of S.items) {
+    let o = things.get(it.id); if (!o) things.set(it.id, (o = { g: template(it.kind, thing), f: -1 }));
+    const who = it.by === null ? null : it.by === myId && !demo ? 'me' : it.by, home = who === null ? (it.f ? van.group : scene) : who === 'me' ? null : people.get(who)?.g.userData.hand;
+    o.g.visible = who !== 'me' && !(who !== null && !home); if (!o.g.visible) continue; if (o.g.parent !== home) home.add(o.g);
+    if (who === null) { o.g.position.fromArray(it.p); o.g.quaternion.fromArray(it.q); } else { o.g.position.set(0, 0, 0); o.g.rotation.set(0, ['wrench', 'saw', 'ext', 'goat'].includes(it.kind) ? (it.kind === 'goat' ? Math.PI : 0) : 0, 0); }
+  }
+  // things on the road
+  for (const [i, o] of propMesh) if (!roadProps.has(i)) { o.removeFromParent(); propMesh.delete(i); }
+  for (const [i, o] of roadProps) { let m = propMesh.get(i); const near = far2(o.p) < 90000; if (!m) { if (!near) continue; m = template(o.kind, roadThing); scene.add(m); propMesh.set(i, m); } m.visible = near; m.position.fromArray(o.p); m.quaternion.fromArray(o.q); }
+  S.cash.forEach((c, i) => { let b = bags[i]; if (!b) { b = bags[i] = bag.clone(); scene.add(b); } b.visible = !!c && far2(c) < 40000; if (c) { b.position.fromArray(c); b.position.y += 0.1 + Math.sin(time * 3 + i) * 0.06; b.rotation.y = time * 1.2; if (b.visible && Math.random() < dt * 3) fx.spray('star', [c[0], c[1] + 0.3, c[2]], 1, [0, 0.6, 0], 0.4); } });
+  // police
+  const cz = S.cops > 0 ? (S.cops > 6.5 ? (S.cops - 6.5) * 9 : S.cops < 0.8 ? -(0.8 - S.cops) * 45 : 0) : 0; copShow.visible = S.cops > 0; if (copShow.visible) { copShow.position.set(-4.2, -1.2 - rv.susp[0] + 0.33, -0.5 + cz); copLights.forEach((l, i) => (l.visible = Math.floor(time * 7) % 2 === i)); pose(cop, { move: 0, pitch: 0.1, stun: 0, act: 0 }, dt, { seat: true }); }
+  // rope
+  const end = S.hook.by !== null ? (S.hook.by === myId ? camera.localToWorld(v2.set(0.2, -0.3, -0.5)) : people.get(S.hook.by)?.g.userData.hand.getWorldPosition(v2)) : S.hook.on !== null && roadProps.has(S.hook.on) ? v2.fromArray(roadProps.get(S.hook.on).end || roadProps.get(S.hook.on).p) : null;
+  if (end) { const from = van.group.localToWorld(new THREE.Vector3(...WINCH)); rope.set(from, end, S.hook.on !== null ? 0.05 : 0.5); } else rope.set(null);
+  // clouds of things
+  const P = S.pot, sp = Math.abs(rv.speed), puff = (rate) => Math.random() < rate * dt, snowy = land?.world.id === 'snow';
+  if (P.fire) { for (let i = 0; i < 3; i++) if (puff(45)) fx.spray('fire', inVan([1.55 + (Math.random() - 0.5) * 0.5, 1.2, -1.6 + (Math.random() - 0.5) * 0.5]), 1, [rv.v[0], 1.4, rv.v[2]], 0.5); if (puff(14)) fx.spray('smoke', inVan([1.4, 1.8, -1.6]), 1, [rv.v[0], 0.8, rv.v[2]], 0.4); if (puff(12)) fx.spray('ember', inVan([1.55, 1.4, -1.6]), 1, [rv.v[0], 1.5, rv.v[2]], 1); }
+  else if (P.has.length && P.temp > 70 && puff(P.temp > 135 ? 26 : 9)) fx.spray(P.temp > 135 ? 'smoke' : 'steam', inVan([1.55, 1.4, -1.6]), 1, [rv.v[0], 0.7, rv.v[2]], 0.2);
+  if (S.vent && puff(16)) fx.spray('smoke', inVan([(Math.random() - 0.5) * 3, 2, Math.random() * 8 - 4]), 1, [rv.v[0], 0, rv.v[2]], 0.5);
+  if (sp > 5) for (const x of [-1.7, 1.7]) if (puff((Math.abs(rv.n) > 7.2 ? 26 : snowy ? 12 : 3) * Math.min(2, sp / 9))) fx.spray(snowy ? 'snowdust' : 'dust', inVan([x, -1.1, 3.6]), 1, [rv.v[0] * 0.3, 0.6, rv.v[2] * 0.3], 0.7);
+  if (rv.slip && sp > 4 && puff(26)) fx.spray(snowy ? 'snowdust' : 'smoke', inVan([Math.random() < 0.5 ? -1.7 : 1.7, -1.1, 3]), 1, [0, 0.4, 0], 0.4);
+  const t = S.trouble; if (t?.kind === 'engine' && puff(30)) fx.spray('steam', inVan([(Math.random() - 0.5) * 2, 1, -6.5]), 1, [0, 1.6, 0], 0.5); if (t?.kind === 'mud' && t.spin && puff(50)) fx.spray('mud', inVan([Math.random() < 0.5 ? -1.7 : 1.7, -1, 3.5]), 2, v2.set(0, 4, 5).applyQuaternion(van.group.quaternion).toArray(), 1.6);
+  if (snowy && puff(70)) { const a = Math.random() * 6.3, r = 3 + Math.random() * 14; const p = [camera.position.x + Math.cos(a) * r, camera.position.y + 4 + Math.random() * 4, camera.position.z + Math.sin(a) * r]; if (!(sp < 60 && inside(...van.group.worldToLocal(v2.fromArray(p)).toArray()))) fx.spray('snow', p, 1, [0.6, -1, 0.3], 0.5); }
+}
+function working(id, dt, p) { const at = SPOT[id] ? inVan(SPOT[id]) : null, r = Math.random(); if (id === 'pot' && at) { if (r < dt * 60) { const e = p.f ? inVan([p.p[0], p.p[1] + 1.3, p.p[2]]) : p.p; fx.spray('foam', e.map((v, i) => v + (at[i] - v) * 0.3), 1, at.map((v, i) => (v - e[i]) * 3 + S.rv.v[i]), 0.5); } } else if (id === 'wheel' && at) { if (r < dt * 14) fx.spray('spark', at, 3, [0, 1, 0], 1.6); } else if (id === 'hood' && at) { if (r < dt * 40) fx.spray('water', [at[0], at[1] + 0.25, at[2]], 2, [0, -0.5, 0], 0.4); } else if (id === 'cap' && at) { if (r < dt * 30) fx.spray('fuel', at, 1, [0, 0, 0], 0.4); } else if (id[0] === 'p' && roadProps.has(+id.slice(1)) && r < dt * 40) { const o = roadProps.get(+id.slice(1)).p; fx.spray('chip', [o[0], o[1] + 0.4, o[2]], 3, [0, 2.4, 0], 2); } }
+
+function firstPerson(dt) {
+  const mineS = S.players.find((p) => p.id === myId); if (!mineS || !land) return;
+  if (mineS.tele !== me.tele) { me.tele = mineS.tele; me.p = [...mineS.p]; me.f = 1; me.v = [0, 0, 0]; }
+  if (mineS.knock.n !== me.knocks) { me.knocks = mineS.knock.n; me.v = [...mineS.knock.v]; me.stun = mineS.knock.t; me.ground = false; shake = 0.7; }
+  const K = (...c) => (c.some((k) => keys.has(k)) ? 1 : 0), hold = holding();
+  const want = { x: clamp(K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft') + stick.x, -1, 1), z: clamp(K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown') + stick.z, -1, 1), run: K('ShiftLeft', 'ShiftRight') || Math.hypot(stick.x, stick.z) > 0.95, jump, slow: hold === 'tire' || hold === 'goat' ? 0.7 : 1 };
+  if (paused) { want.x = want.z = 0; want.jump = false; } const n = Math.hypot(want.x, want.z); jump = false; const raw = { x: want.x, z: want.z }; if (n > 1) { want.x /= n; want.z /= n; }
+  S.me = myId; S.props = [...roadProps.values()].filter((o) => far2(o.p) < 3000);
+  for (const s of walk(me, S, land.world, dt, want)) play(s, 0.8);
+  eyes(me, S.rv, camera, time); shake = Math.max(0, shake - dt * 2); if (shake) { camera.position.x += (Math.random() - 0.5) * shake * 0.05; camera.position.y += (Math.random() - 0.5) * shake * 0.05; camera.rotateZ((Math.random() - 0.5) * shake * 0.04); } if (S.smoke > 0.2 && me.f) camera.rotateZ(Math.sin(time * 1.6) * 0.05 * S.smoke);
+  // what are you looking at?
+  camera.updateMatrixWorld(); const eye = camera.position.toArray(), dir = facing(), le = van.group.worldToLocal(v1.fromArray(eye)).toArray(), ld = v1.fromArray(dir).applyQuaternion(q1.copy(van.group.quaternion).invert()).toArray(); let best = null, score = 1e9;
+  if (me.stun <= 0) for (const t of targets(S, { id: myId })) {
+    const e = t.f ? le : eye, d = t.f ? ld : dir, to = [t.c[0] - e[0], t.c[1] - e[1], t.c[2] - e[2]], far = Math.hypot(...to), reach = (t.id === 'wheel' || t.id === 'push' || t.id === 'winch' || t.id === 'cap' ? 2.7 : 2.3) + t.r; if (far > reach && !t.seat) continue;
+    const along = to[0] * d[0] + to[1] * d[1] + to[2] * d[2], miss = Math.max(0, Math.sqrt(Math.max(0, far * far - along * along)) - t.r); if (t.seat) { best = t; break; } if (along < 0 && far > t.r) continue; if (miss > 0.1 + far * 0.07) continue;
+    if (t.f && !['back', 'side', 'vent', 'wheel', 'cap', 'winch', 'hood', 'push'].includes(t.id) && !me.f) continue; // not through the wall
+    if (['wheel', 'cap', 'winch', 'hood', 'push'].includes(t.id) && me.f && inside(...me.p.map((v, i) => (i === 1 ? v + 0.1 : v)))) continue;
+    const sc = miss * 5 + far * 0.35 + t.r * 0.8 + (t.info ? 0.5 : 0) - (aim?.id === t.id ? 0.25 : 0); if (sc < score) { score = sc; best = t; }
+  }
+  aim = best; const on = using && aim?.hold ? aim.id : ''; if (on) { working(on, dt, me); }
+  if (charge >= 0) charge += dt;
+  // tell the owner of the room where you are
+  const msg = { type: 'tell', f: me.f, p: me.p.map((v) => +v.toFixed(3)), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), move: +me.moved.toFixed(2), air: !me.ground, tele: me.tele, on, ix: raw.x, iz: -raw.z };
+  if (host) sim.tell(0, msg); else if (time - sentAt > 0.04) { sentAt = time; room.send(msg); }
+  // your hands
+  const driving = S.driver === myId, kind = hold, tool = ['wrench', 'ext', 'saw'].includes(kind), busy = !!on || (using && kind === 'ext'); hands.visible = grip.visible = !driving && me.stun <= 0.25;
+  if (gripKind !== kind) { gripKind = kind; grip.clear(); if (kind && kind !== 'hook') { const m = template(kind, thing); m.traverse((o) => { o.castShadow = false; }); grip.add(m); } raise = 1; }
+  raise = Math.max(0, raise - dt * 5); kick = Math.max(0, kick - dt * 4); sway.x *= Math.exp(-dt * 9); sway.y *= Math.exp(-dt * 9); const b = Math.min(1, me.moved / 3.5), sx = Math.cos(me.bob) * 0.016 * b - clamp(sway.x, -0.3, 0.3) * 0.12, sy = -Math.abs(Math.sin(me.bob)) * 0.02 * b + clamp(sway.y, -0.3, 0.3) * 0.1 - raise * 0.25 - (me.ground ? 0 : 0.03), pull = charge > 0 ? Math.min(1, charge / 0.7) : 0, hit = Math.sin(kick * Math.PI), wob = busy ? Math.sin(time * 34) * 0.012 : 0;
+  const big = { tire: [0, -0.52, -0.95], goat: [0, -0.5, -0.9], tray: [0, -0.34, -0.62], slab: [0, -0.34, -0.6], box: [0, -0.38, -0.66] }[kind], at = tool ? [0.2, -0.27, -0.5] : big || [0.12, -0.31, -0.55]; if (kind === 'water' || kind === 'gas') { at[1] = -0.4; at[2] = -0.8; }
+  grip.position.set(at[0] + sx + wob, at[1] + sy + pull * 0.12 + wob, at[2] + pull * 0.14 - hit * 0.2); grip.rotation.set((busy && (kind === 'water' || kind === 'gas') ? -1.05 : 0) + (tool ? 0.12 : 0) + pull * 0.35, (kind === 'goat' ? Math.PI : 0) + (tool ? 0.12 : 0), kind === 'wrench' && busy ? Math.sin(time * 11) * 0.7 : 0);
+  const wide = { tire: 0.5, goat: 0.24, tray: 0.33, slab: 0.31, box: 0.23, water: 0.17, gas: 0.17 }[kind] || 0.12, pushing = busy && aim?.id === 'push';
+  palms.forEach((h, i) => { const s = i ? 1 : -1; let x = s * 0.34, y = -0.33, z = -0.46, rx = 0.25, ry = s * 0.12; if (kind && kind !== 'hook') { x = at[0] + s * (tool ? 0.05 : wide); y = at[1] - (tool ? 0.02 + (i ? 0.03 : 0) : 0.03); z = at[2] + (tool ? (i ? 0.14 : -0.1) : 0.02); rx = 0.3; ry = tool ? s * 0.45 : -s * 0.1; } else if (pushing) { x = s * 0.24; y = -0.16 + Math.sin(time * 9 + i * 2) * 0.012; z = -0.6; rx = 0.5; } else if (busy) { x = s * 0.16; y = -0.22 + Math.sin(time * 16 + i * 3) * 0.05; z = -0.55; } else if (kind === 'hook') { if (i) { x = 0.2; y = -0.3; z = -0.5; } } else if (i) { x -= hit * 0.2; y += hit * 0.24; z -= hit * 0.28; } else if (me.climb) y += Math.sin(me.bob) * 0.1; if (me.climb && i) y -= Math.sin(me.bob) * 0.1;
+    h.position.x += (x + sx + wob - h.position.x) * Math.min(1, dt * 18); h.position.y += (y + sy + (kind ? pull * 0.12 : 0) - h.position.y) * Math.min(1, dt * 18); h.position.z += (z + (kind ? pull * 0.14 - hit * 0.2 : 0) - h.position.z) * Math.min(1, dt * 18); h.rotation.set(rx, ry, 0); });
+  if (using && kind === 'ext' && !on && Math.random() < dt * 60) fx.spray('foam', camera.localToWorld(v1.set(0.2, -0.15, -0.8)).toArray(), 1, dir.map((v, i) => v * 6 + S.rv.v[i]), 0.6);
+  goal = nextStep(); const g = spotOf(goal); arrow.visible = !!g && aim?.id !== goal.id; if (g) { arrow.position.fromArray(g.f ? inVan(g.c) : g.c); arrow.position.y += 0.42 + Math.sin(time * 5) * 0.05; arrow.rotation.y = time * 3; arrow.scale.setScalar(clamp(camera.position.distanceTo(arrow.position) * 0.16, 0.55, 3)); }
+}
+let raise = 0;
+const text = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
+function hud() {
+  const m = Math.max(0, S.left), k = holding(), driving = S.driver === myId; text('boxes', `${S.rack.length}/${S.goal}`); text('clock', `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`); $('clock').classList.toggle('bad', m < 60); $('done').style.width = $('dot').style.left = `${S.progress * 100}%`;
+  text('role', driving ? `DRIVER · ${Math.round(Math.abs(S.rv.speed) * 3.6)} km/h` : 'CREW'); $('role').classList.toggle('drive', driving); text('swap', S.solo ? '' : `swap ${Math.ceil(S.swapIn)}s`); text('msg', S.msg); text('goal', goal?.text || '');
+  const key = touch ? 'USE' : 'E'; $('prompt').hidden = !aim || driving; if (aim) { text('pKey', aim.info ? '' : key); text('pText', `${aim.hold ? 'Hold: ' : ''}${aim.text}`); $('prompt').classList.toggle('info', !!aim.info); }
+  text('held', k ? NAMES[k] : ''); const t = S.trouble, w = using && aim?.hold ? (t && ['wheel', 'hood', 'cap', 'push'].includes(aim.id) || aim.id[0] === 'p' && aim.id !== 'pot' && aim.id !== 'push' ? t?.work || 0 : aim.id === 'vent' ? S.vent : aim.id === 'pot' ? 1 - S.pot.fire : 0) : charge > 0.12 && k ? Math.min(1, charge / 0.7) : 0; $('ring').style.setProperty('--p', w); $('ring').hidden = !w; $('haze').style.opacity = S.smoke && me.f && inside(...me.p.map((v, i) => (i === 1 ? Math.max(0, v) : v))) ? S.smoke * 0.55 : 0; $('stun').style.opacity = me.stun > 0.25 ? 0.7 : 0; $('cops').hidden = !(S.cops > 0.5 && S.cops < 5); document.body.classList.toggle('steer', driving);
 }
 
 // ---------- every frame ----------
-const people = new Map(), things = new Map();
-let last = performance.now(), sent = 0, rolled = 0, camYaw = 0, built = 0;
-const target = new THREE.Vector3(), wantAt = new THREE.Vector3();
-const NOBODY = { ix: 0, iz: 0, mx: 0, mz: 0, act: false, grabs: 0, acts: 0, jumps: 0 };
-const lerp = (a, b, k) => a + (b - a) * k;
-const ease = (obj, x, y, z, k) => { obj.position.x = lerp(obj.position.x, x, k); obj.position.y = lerp(obj.position.y, y, k); obj.position.z = lerp(obj.position.z, z, k); };
-
-function draw(s, dt) {
-  build(s.seed);
-  const k = host ? 1 : Math.min(1, dt * 16), time = performance.now() / 1000, driving = s.driver === myId;
-  const mine = s.players.find((p) => p.id === myId);
-  // the RV on the road
-  const here = way.at(s.rv.s), at = beside(here, s.rv.n), heading = here.h + s.rv.yaw, t = s.trouble;
-  rv.position.set(at.x, here.y + 1.48, at.z);
-  rv.rotation.set(Math.atan(here.slope), -heading, 0, 'YXZ');
-  body.rotation.set(0, 0, lerp(body.rotation.z, -s.rv.steer * s.rv.v * 0.004 + (t?.kind === 'tire' ? 0.07 : 0), Math.min(1, dt * 6)));
-  body.position.y = Math.sin(time * 17) * 0.004 * s.rv.v + s.shake * Math.abs(Math.sin(time * 30)) * 0.35 - (t?.kind === 'mud' ? 0.3 : 0);
-  rolled += (s.rv.v * dt) / 0.68;
-  for (const w of wheels) { w.spin.rotation.x = -(t?.kind === 'mud' ? time * 12 : rolled); w.g.rotation.y = w.front ? -s.rv.steer * 0.45 : 0; w.g.scale.y = w.flat && t?.kind === 'tire' ? 0.6 : 1; }
-  steering.rotation.z = -s.rv.steer * 2;
-  sun.position.set(rv.position.x + 12, rv.position.y + 24, rv.position.z + 9); sun.target.position.copy(rv.position);
-  animals.forEach((g, i) => (g.visible = !s.hit.includes(i)));
-
-  for (const [id, g] of people) if (!s.players.some((p) => p.id === id)) { rv.remove(g); people.delete(id); }
-  for (const p of s.players) {
-    let g = people.get(p.id);
-    if (!g || g.userData.name !== p.name) {
-      if (g) rv.remove(g);
-      g = person(SHIRTS[p.color]); g.userData.name = p.name;
-      const l = label(p.id === myId ? `▼ ${p.name}` : p.name); l.position.y = 2.55; g.add(l);
-      g.position.set(p.x, p.y, p.z);
-      people.set(p.id, g);
-    }
-    ease(g, p.x, p.y + (p.id === s.driver ? 0.15 : 0), p.z, k);
-    g.rotation.y = p.dir;
-    const u = g.userData, speed = p.stun > 0 ? 0 : Math.hypot(p.vx, p.vz), carrying = s.items.some((i) => i.held === p.id), sitting = p.id === s.driver;
-    u.walk += speed * dt * 2.6;
-    const swing = Math.sin(u.walk) * Math.min(1, speed / 3), flail = p.stun > 0 ? Math.sin(time * 18) : 0;
-    u.legs.forEach((leg, i) => (leg.rotation.x = sitting ? -1.5 : (i ? swing : -swing) + flail * (i ? 1 : -1)));
-    u.arms.forEach((arm, i) => { arm.rotation.x = carrying || sitting ? -1.4 : (i ? -swing : swing) + flail * 2; arm.rotation.z = p.stun > 0 ? (i ? 2 : -2) : (i ? 0.12 : -0.12); });
-    u.b.rotation.x = p.stun > 0 ? -1.4 : speed * 0.04;
-    u.b.position.y = p.stun > 0 ? 0.3 : Math.abs(Math.cos(u.walk)) * 0.07 * Math.min(1, speed);
-  }
-  for (const [id, g] of things) if (!s.items.some((i) => i.id === id)) { rv.remove(g); things.delete(id); }
-  for (const it of s.items) {
-    let g = things.get(it.id);
-    if (!g) { g = thing(it.kind); g.position.set(it.x, it.y, it.z); things.set(it.id, g); }
-    ease(g, it.x, it.y, it.z, k);
-    const speed = Math.hypot(it.vx, it.vz);
-    if (it.kind === 'goat') g.rotation.y = Math.atan2(it.vx, it.vz);
-    else if (it.kind !== 'ext') { if (it.held === null && speed > 0.6) g.rotation.x += dt * speed * 2; else g.rotation.x = lerp(g.rotation.x, 0, k); }
-  }
-
-  potDots.forEach((d, i) => { d.visible = !s.pot.has.includes(['sugar', 'syrup', 'dye'][i]) && !s.pot.fire && !s.pot.ready; d.position.y = 1.9 + Math.sin(time * 3 + i) * 0.1; });
-  soup.material = mat(s.pot.ready ? 0x2fc4ff : s.pot.has.length ? 0x8a6ad0 : 0x333a44);
-  cookBar.visible = !s.pot.fire && (s.pot.cook > 0 || s.pot.ready > 0);
-  cookBar.scale.x = s.pot.ready ? s.pot.ready / 10 : s.pot.cook;
-  cookBar.material = mat(s.pot.ready ? (s.pot.ready < 3.5 ? 0xff3020 : 0x4ade80) : 0x35c8ff);
-  flames.forEach((f, i) => { f.visible = !!s.pot.fire; f.scale.y = 1 + Math.sin(time * 12 + i * 2) * 0.4; });
-  fireLight.intensity = s.pot.fire ? 30 + Math.sin(time * 20) * 10 : 0;
-  stack.forEach((b, i) => (b.visible = i < s.racked));
-  windowPane.material = mat(s.leak ? 0xff5030 : 0xaee6ff, { transparent: true, opacity: 0.5 });
-  windowLabel.visible = !!s.leak;
-  spareLabel.visible = t?.kind === 'tire'; waterLabel.visible = t?.kind === 'engine';
-  step.visible = s.rv.v < 3;
-  cop.visible = s.cops > 0;
-  cop.position.z = lerp(cop.position.z, s.cops > 0 ? 1 : 25, Math.min(1, dt * 2));
-  lights.forEach((l, i) => (l.visible = Math.floor(time * 6) % 2 === i));
-  // where the trouble is
-  log.visible = t?.kind === 'tree';
-  if (log.visible) log.position.set(t.work * 13, GROUND + 0.7, -(t.s - s.rv.s) + LOG_Z + 9);
-  const spot = !t || s.rv.v > 4 ? null : { tire: WHEEL, engine: HOOD, mud: [0, L + 1], tree: [0, LOG_Z] }[t.kind];
-  marker.visible = !!spot;
-  if (spot) marker.position.set(spot[0], 1.6 + Math.sin(time * 5) * 0.25, spot[1]);
-  steam.forEach((p, i) => { const a = (time * 0.8 + i / 6) % 1; p.visible = t?.kind === 'engine'; p.position.set(Math.sin(i * 7) * 0.8, a * 3, -L - 1.2 + a); p.scale.setScalar(0.4 + a * 1.4); });
-
-  // the camera: behind your own cook, or behind the whole RV when you drive
-  const f = driving ? null : people.get(myId);
-  if (driving || !f) wantAt.set(0, 0.8, -1); else wantAt.copy(f.position).add({ x: 0, y: 1.2, z: 0 });
-  rv.updateMatrixWorld();
-  rv.localToWorld(wantAt);
-  if (built !== s.seed) { built = s.seed; camYaw = -heading; target.copy(wantAt); cam.yaw = 0; }
-  target.x = lerp(target.x, wantAt.x, Math.min(1, dt * 20)); target.y = lerp(target.y, wantAt.y, Math.min(1, dt * 8)); target.z = lerp(target.z, wantAt.z, Math.min(1, dt * 20));
-  camYaw += Math.atan2(Math.sin(-heading - camYaw), Math.cos(-heading - camYaw)) * Math.min(1, dt * 4);
-  if (driving && !look) cam.yaw = lerp(cam.yaw, 0, Math.min(1, dt * 2));
-  const a = camYaw + cam.yaw, dist = (driving ? cam.dist * 1.7 : cam.dist) * Math.max(1, 1.1 / camera.aspect), pitch = driving ? Math.min(cam.pitch, 0.5) : cam.pitch;
-  const shake = s.shake * 0.35;
-  camera.position.set(target.x + Math.sin(a) * Math.cos(pitch) * dist + (Math.random() - 0.5) * shake, target.y + Math.sin(pitch) * dist + (Math.random() - 0.5) * shake, target.z + Math.cos(a) * Math.cos(pitch) * dist);
-  camera.lookAt(target);
-  camera.rotation.z += s.leak ? Math.sin(time * 2.2) * 0.1 : 0;
-
-  const holding = s.items.find((i) => i.held === myId), out = mine && (Math.abs(mine.x) > W || mine.z > L || mine.z < -L);
-  const mins = `${Math.floor(Math.max(0, s.left) / 60)}:${String(Math.floor(Math.max(0, s.left) % 60)).padStart(2, '0')}`;
-  $('boxes').textContent = `📦 ${s.racked}/${s.goal}`;
-  const share = Math.min(100, (s.rv.s / way.length) * 100);
-  $('road').firstElementChild.style.width = `${share}%`;
-  $('road').children[1].style.left = `${share}%`;
-  $('swap').textContent = `⏱ ${mins}${s.players.length > 1 ? `  🔀 ${Math.ceil(s.swapIn)}` : ''}`;
-  $('role').textContent = driving ? `🚗 You are DRIVING · ${Math.round(s.rv.v * 3.6)} km/h` : '🧪 You are CREW';
-  $('msg').textContent = s.msg;
-  const fix = t && { tire: holding?.kind === 'tire' ? 'Carry it to the arrow (left back wheel)' : 'E at SPARE TYRE, then go out the back door', engine: holding?.kind === 'water' ? 'Carry the water to the arrow (front)' : 'E at WATER, then go out the back door', mud: 'Go out the back and walk INTO the RV to push', tree: 'Go out and walk into the tree to push it' }[t.kind];
-  $('tip').textContent = driving ? (t ? 'Stop (S) and let your crew fix it' : 'W gas · S brake · A D steer around rocks and cows')
-    : t && s.rv.v < 3 ? fix
-    : s.pot.fire ? (holding?.kind === 'ext' ? 'Get close and HOLD F' : 'FIRE! Get the extinguisher')
-    : s.pot.ready ? 'E at the pot to take the box' : holding?.kind === 'box' ? 'Put it (E) on PACK HERE' : holding?.kind === 'goat' ? 'Throw it (F) out the back door'
-    : holding ? 'Drop (E) or throw (F) it into the pot' : mine?.stun > 0 ? 'Ouch…' : out ? 'Back door to get in' : 'E grab · Space jump · F shove · drag to look';
-  if (document.body.classList.contains('touch')) $('tip').textContent = $('tip').textContent
-    .replace('W gas · S brake · A D steer', 'Stick up gas · down brake · left right steer').replace('Stop (S)', 'Stop (stick down)')
-    .replace('E grab · Space jump · F shove', 'GRAB · JUMP · THROW to shove').replace(/\bHOLD F\b/, 'HOLD THROW').replace(/\(E\)/, '(GRAB)').replace(/\(F\)/, '(THROW)').replace(/^E at/, 'GRAB at');
-  $('bGrab').hidden = $('bAct').hidden = $('bJump').hidden = driving;
+function guestState(dt) { // a little behind the owner, so that everything moves smoothly between two messages
+  const last = snaps[snaps.length - 1]; if (!last) return null; const wantT = last.t - 0.1; clock += dt; if (Math.abs(clock - wantT) > 0.35) clock = wantT; else clock += (wantT - clock) * Math.min(1, dt * 2);
+  let i = snaps.length - 1; while (i > 0 && snaps[i].t > clock) i--; const a = snaps[i], b = snaps[i + 1] || a, k = b === a ? 0 : clamp((clock - a.t) / (b.t - a.t), 0, 1), L = (x, y) => x.map((v, j) => v + (y[j] - v) * k);
+  const mix = (x, y) => (x && x.f === y.f && x.by === y.by ? { ...y, p: L(x.p, y.p), q: blendQ(x.q, y.q, k) } : y);
+  for (const o of b.props) { const x = a.props.find((p) => p.i === o.i); if (x && roadProps.has(o.i)) roadProps.set(o.i, { ...o, p: L(x.p, o.p), q: blendQ(x.q, o.q, k) }); }
+  return { ...last, rv: { ...b.rv, p: L(a.rv.p, b.rv.p), q: blendQ(a.rv.q, b.rv.q, k), v: L(a.rv.v, b.rv.v), susp: L(a.rv.susp, b.rv.susp), spin: a.rv.spin + (b.rv.spin - a.rv.spin) * k, steer: a.rv.steer + (b.rv.steer - a.rv.steer) * k }, items: b.items.map((o) => mix(a.items.find((x) => x.id === o.id), o)), players: last.players.map((p) => { const y = b.players.find((x) => x.id === p.id) || p, x = a.players.find((z) => z.id === p.id); return p.id === myId ? p : x && x.f === y.f && x.tele === y.tele ? { ...y, p: L(x.p, y.p), yaw: x.yaw + Math.atan2(Math.sin(y.yaw - x.yaw), Math.cos(y.yaw - x.yaw)) * k } : y; }) };
 }
-
+let last = performance.now(), slowT = 0, frames = 0, netT = 0, events = [];
 function frame(now) {
-  requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  turnToCamera();
-  if (host && sim && running) {
-    sim.step(dt, (id) => (id === myId ? me : inputs.get(id) || NOBODY));
-    for (const n of sim.events) play(n);
-    snap = state();
-    sent += dt;
-    if (room && (sent > 0.05 || sim.events.length || sim.over)) { sent = 0; room.send(snap); }
-    if (sim.over) finish(sim.over);
-  } else if (!host && running) {
-    sent += dt;
-    if (sent > 0.04) { sent = 0; room.send({ type: 'input', ...me }); }
+  requestAnimationFrame(frame); const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; if (real < 0.5) { slowT += real; frames++; if (slowT > 3) { const fps = frames / slowT; if (fps < 40 && sharp > 0.6 && document.visibilityState === 'visible') { sharp = Math.max(0.6, sharp * 0.82); renderer.setPixelRatio(sharp); resize(); } slowT = frames = 0; } }
+  time += dt;
+  if (sim && (running || demo) && !(paused && !room)) {
+    left = Math.min(left + dt, 0.1); while (left >= DT) { sim.step(); left -= DT; events.push(...sim.events); sim.events.length = 0; }
+    S = sim.out(left / DT, roadProps.size === 0); for (const o of S.props) roadProps.set(o.i, o); for (const i of S.gone) roadProps.delete(i);
+    for (const e of events) hear(e);
+    if (room && running) { netT += dt; if (netT > 0.05 || S.over) { netT = 0; room.send({ ...sim.out(1), events: [...waiting, ...events] }); waiting = []; } else waiting.push(...events); } events = [];
+    if (S.over) { if (demo) return startDemo(); finish(S.over); }
+  } else if (!host && running) S = guestState(dt) || S;
+  if (S && land) {
+    if (running && !demo) { drawTrip(dt); firstPerson(dt); hud(); } else { drawTrip(dt); hands.visible = grip.visible = arrow.visible = false; const a = time * 0.09 + 2.4, p = van.group.localToWorld(v1.set(Math.sin(a) * 11 + 1.5, 2.6 + Math.sin(time * 0.2), Math.cos(a) * 12)); const g = land.world.ground(p.x, p.z) + 1; camera.position.set(p.x, Math.max(p.y, g), p.z); camera.lookAt(van.group.localToWorld(v2.set(innerWidth > 900 ? 2.5 : 0, 0.8, 0))); }
+    sun.target.position.copy(van.group.position).lerp(camera.position, 0.5); const s = 60 / 1024; sun.target.position.x = Math.round(sun.target.position.x / s) * s; sun.target.position.z = Math.round(sun.target.position.z / s) * s; sun.position.copy(sun.target.position).addScaledVector(land.sky.dir, 70); land.update(camera.position, dt, time);
+    const c = camera.position, far = c.distanceTo(van.group.position), me1 = running && me.f && inside(...me.p); ambience(demo || paused ? { near: 0, dead: 1 } : { speed: S.rv.speed, gas: S.rv.gas, inside: me1 || S.driver === myId, near: 1 / (1 + Math.max(0, far - 6) * 0.08), fire: S.pot.fire ? 1 : 0, boil: S.pot.has.length && S.pot.temp > 85 ? 1 : 0, saw: S.players.some((p) => p.on[0] === 'p' && /\d/.test(p.on)) ? 1 : 0, spray: using && holding() === 'ext' ? 1 : 0, radioOn: S.radio, dead: S.trouble && ['engine', 'fuel'].includes(S.trouble.kind) });
+    fx.update(dt, renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360)));
   }
-  if (snap) draw(snap, dt);
-  renderer.render(scene, camera);
+  renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.setScissorTest(false); renderer.clear(); renderer.render(scene, camera);
+  if (!$('stage').hidden && model) { const r = $('stage').getBoundingClientRect(); if (r.width > 20) { pose(model, { move: 0, pitch: Math.sin(time) * 0.08, stun: 0, act: Math.floor(time / 3) }, dt, {}); model.rotation.y = Math.PI + Math.sin(time * 0.7) * 0.5; stageCam.aspect = r.width / r.height; stageCam.updateProjectionMatrix(); renderer.setScissorTest(true); renderer.setScissor(r.x, innerHeight - r.bottom, r.width, r.height); renderer.setViewport(r.x, innerHeight - r.bottom, r.width, r.height); renderer.clearDepth(); renderer.render(stage, stageCam); } }
 }
-// an RV waits behind the menu
-lobby = [{ id: 0, name: 'You' }];
-sim = createSim(lobby); sim.msgT = 0; snap = state(); sim = null;
-requestAnimationFrame(frame);
-window.debug = { get sim() { return sim; }, get snap() { return snap; }, me, cam };
+let waiting = [];
+redress(); show('menu'); $('note').textContent = 'Loading…';
+import('./vendor/rapier.js').then(async (m) => { await m.default.init(); R = m.default; await startDemo(); $('note').textContent = ''; document.body.classList.add('ready'); requestAnimationFrame(frame); }).catch((e) => { console.error(e); $('note').textContent = 'The game could not load. Please reload the page.'; });
+window.debug = { get sim() { return sim; }, get S() { return S; }, get me() { return me; }, get aim() { return aim; }, get goal() { return goal; }, keys, press, fire, stop: () => (using = false), get ready() { return !!R && !!land; }, renderer, camera, prepare, spotOf, roadProps, map: (b) => begin(7, lobby, b) };
