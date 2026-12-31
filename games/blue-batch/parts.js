@@ -85,6 +85,18 @@ function hat(kind, suit, g) {
   if (kind === 'helmet') { ball(0.33, 0xf2b705, 0, -0.04, 0, g).scale.y = 0.8; tube(0.37, 0.03, 0xf2b705, 0, -0.06, -0.04, g); box(0.07, 0.05, 0.6, 0xffffff, 0, 0.21, 0, g, 0.02); }
   if (kind === 'bucket') { tube(0.27, 0.26, mat(0xaab2ba, STEEL), 0, 0.08, 0, g, 0.2); ring(0.27, 0.015, mat(0xaab2ba, STEEL), 0, -0.05, 0, g, Math.PI / 2); }
 }
+export function gasMask(g, k = 1) { // a rubber face with two round windows and two filters; looks to -z
+  const r = mat(0x2b3038, { roughness: 0.75 }), d = mat(0x15171b, { roughness: 0.8 }), f = mat(0x35c8ff, { roughness: 0.35 }), q = group(g); q.scale.setScalar(k);
+  box(0.42, 0.4, 0.07, r, 0, 0.1, 0, q, 0.03); box(0.2, 0.17, 0.12, r, 0, 0, -0.06, q, 0.05); tube(0.05, 0.05, d, 0, -0.01, -0.13, q, 0.05, Math.PI / 2);
+  for (const s of [-1, 1]) { ring(0.082, 0.02, d, s * 0.1, 0.165, -0.04, q); tube(0.08, 0.02, mat(0x9fe0ff, { roughness: 0.03, metalness: 0.4 }), s * 0.1, 0.165, -0.035, q, 0.08, Math.PI / 2); tube(0.072, 0.1, f, s * 0.17, -0.02, -0.08, q, 0.072, Math.PI / 2, s * -0.5); tube(0.05, 0.104, d, s * 0.17, -0.02, -0.083, q, 0.05, Math.PI / 2, s * -0.5); }
+  return q;
+}
+// what arms do when people talk to each other: [upper arm], [lower arm] for the left (0) and the right (1) side
+const GEST = {
+  five: (i) => i && [[2.35, 0, 0.05], [0.25]], wave: (i, t) => i && [[2.7, 0, 0.3 + Math.sin(t * 11) * 0.35], [0.35]], thumb: (i) => i && [[1.2, 0, -0.1], [0.85]], point: (i) => i && [[1.5, 0, 0], [0.03]], help: (i, t) => [[2.8, 0, (i ? 1 : -1) * (0.35 + Math.sin(t * 13) * 0.3)], [0.2]],
+  give: (i) => [[1.3, 0, i ? -0.2 : 0.2], [0.15]], take: (i) => [[1.15, 0, i ? -0.16 : 0.16], [0.35]], offer: (i) => i && [[1.0, 0, -0.18], [0.32]], shake: (i, t, b) => i && [[1.12 + (b > 1.1 && b < 3.1 ? Math.sin(b * 12) * 0.16 : 0), 0, -0.2], [0.26]],
+  arms: (i) => [[0.72, 0, i ? -0.72 : 0.72], [1.45]], think: (i, t) => (i ? [[1.0, 0, -0.45], [1.95 + Math.sin(t * 2) * 0.05]] : [[0.6, 0, 0.65], [1.4]]), no: (i) => [[0.55, 0, (i ? 1 : -1) * 0.7], [1.0]],
+};
 export function person(l, ghost) { // the face looks to -z
   const look = cleanLook(l), suit = mat(SUITS[look.suit], { roughness: 0.62 }), dark = mat(0x2a2d36), skin = SKINS[look.skin], glove = mat(0x4aa3e0, { roughness: 0.5 });
   const g = group(), hips = group(g, 0, 0.72, 0), torso = group(hips);
@@ -94,7 +106,7 @@ export function person(l, ghost) { // the face looks to -z
   const head = group(torso, 0, 0.64, 0), skull = box(0.48, 0.46, 0.46, skin, 0, 0.23, 0, head, 0.1);
   const front = add(shape('face', () => { const f = new THREE.PlaneGeometry(0.4, 0.4); f.rotateY(Math.PI); return f; }), faceMat(FACES[look.face], skin), 0, 0.23, -0.234, head); front.castShadow = false; front.userData.live = true;
   const lids = group(head, 0, 0.255, -0.236); lids.userData.live = true; lids.visible = false; if (!['cool', 'dizzy'].includes(FACES[look.face])) for (const s of [-1, 1]) { const m = new THREE.Color(skin).multiplyScalar(0.93).getHex(); box(0.085, 0.09, 0.012, m, s * 0.066, 0, 0, lids, 0.006); box(0.08, 0.012, 0.016, 0x2a1712, s * 0.066, -0.034, 0, lids, 0); }
-  const mask = group(head, 0, 0.13, -0.25); { const k = mat(0x2b3038, { roughness: 0.6 }); box(0.3, 0.22, 0.12, k, 0, 0, 0, mask, 0.06); for (const s of [-1, 1]) { tube(0.075, 0.09, mat(0x35c8ff, { roughness: 0.4 }), s * 0.14, -0.06, -0.05, mask, 0.075, Math.PI / 2, s * 0.4); } box(0.5, 0.05, 0.02, k, 0, 0.02, 0.05, mask, 0.01); } mask.userData.live = true; mask.visible = false;
+  const mask = group(head, 0, 0.13, -0.25); { gasMask(mask); const k = mat(0x17191e, { roughness: 0.9 }); for (const y of [0.02, 0.2]) box(0.51, 0.045, 0.5, k, 0, y, 0.25, mask, 0.01); } mask.userData.live = true; mask.visible = false;
   tube(0.1, 0.08, skin, 0, 0, 0, head); hat(HATS[look.hat], suit, group(head, 0, 0.47, 0));
   const limb = (x, y, w, up, low, end, endMat, forward) => { const a = group(null, x, y, 0); box(w, up + 0.05, w, suit, 0, -up / 2, 0, a, 0.05); const b = group(a, 0, -up, 0); box(w * 0.94, low + 0.04, w * 0.94, suit, 0, -low / 2, 0, b, 0.045); box(w * 1.12, end, w * (forward ? 1.75 : 1.12), endMat, 0, -low - end / 2 + 0.03, forward ? -0.06 : 0, b, 0.045); return { a, b }; };
   const arms = [-1, 1].map((s) => { const l = limb(s * 0.37, 0.55, 0.17, 0.25, 0.2, 0.16, glove); torso.add(l.a); return l; });
@@ -110,7 +122,7 @@ export function person(l, ghost) { // the face looks to -z
   return g;
 }
 const to = (o, k, x, y = 0, z = 0) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.y += (y - o.rotation.y) * k; o.rotation.z += (z - o.rotation.z) * k; };
-export function pose(g, p, dt, { seat, hold, work, steer = 0 } = {}) {
+export function pose(g, p, dt, { seat, hold, work, steer = 0, gest, beat = 0, lift = 0 } = {}) { gest ||= p.gest;
   const u = g.userData, k = Math.min(1, dt * 14), t = (u.t += dt), sp = Math.min(p.move || 0, 6);
   u.walk += sp * dt * 1.9 * 1; if (p.act !== u.act) { u.act = p.act; u.swing = 1; } u.swing = Math.max(0, u.swing - dt * 3.4);
   const s = Math.sin(u.walk), amp = Math.min(1, sp / 3.2), hit = Math.sin(u.swing * Math.PI);
@@ -125,13 +137,14 @@ export function pose(g, p, dt, { seat, hold, work, steer = 0 } = {}) {
     arms.forEach((l, i) => { to(l.a, k, 2.4 + f * 0.7 * (i ? 1 : -1), 0, i ? 0.8 : -0.8); to(l.b, k, 0.5); }); legs.forEach((l, i) => { to(l.a, k, 0.5 + f * 0.8 * (i ? 1 : -1)); to(l.b, k, -0.9); });
   } else if (seat) {
     y = 0.16; to(hips, k, 0); to(torso, k, 0.06, 0, -steer * 0.06); to(head, k, p.pitch * 0.7, 0, 0);
-    if (seat === 'crew') { to(torso, k, -0.08 + Math.sin(t * 1.7) * 0.01); arms.forEach((l, i) => { to(l.a, k, hold ? 1 : 0.62, 0, (i ? -1 : 1) * 0.12); to(l.b, k, hold ? 0.55 : 0.5); }); } else arms.forEach((l, i) => { to(l.a, k, 1.15 + (i ? 1 : -1) * steer * 0.3, 0, (i ? -1 : 1) * 0.16); to(l.b, k, 0.35); }); legs.forEach((l) => { to(l.a, k, 1.5); to(l.b, k, -1.1); });
+    if (seat === 'crew') { to(torso, k, -0.08 + Math.sin(t * 1.7) * 0.01); arms.forEach((l, i) => { const G = gest && GEST[gest]?.(i, t, beat); if (G) { to(l.a, k, ...G[0]); to(l.b, k, ...G[1]); return; } to(l.a, k, hold ? 1 : 0.62, 0, (i ? -1 : 1) * 0.12); to(l.b, k, hold ? 0.55 : 0.5); }); } else arms.forEach((l, i) => { to(l.a, k, 1.15 + (i ? 1 : -1) * steer * 0.3, 0, (i ? -1 : 1) * 0.16); to(l.b, k, 0.35); }); legs.forEach((l) => { to(l.a, k, 1.5); to(l.b, k, -1.1); });
   } else {
     to(hips, k, lean + (work ? -0.3 : 0), s * 0.06 * amp, u.lean * amp - s * 0.035 * amp); to(torso, k, p.pitch * 0.2 + Math.sin(t * 2.1) * 0.012, -s * 0.17 * amp, s * 0.05 * amp); to(head, k, p.pitch * 0.65 + Math.abs(s) * 0.05 * amp, s * 0.1 * amp + (sp < 0.2 && !work ? Math.sin(t * 0.7) * 0.16 : 0), -u.lean * 0.5);
     legs.forEach((l, i) => { const w = i ? s : -s, lift = Math.max(0, Math.cos(u.walk + (i ? 0 : Math.PI))); if (p.air) { to(l.a, k, i ? 0.9 : 0.2); to(l.b, k, -1.1); } else { to(l.a, k, w * 0.85 * amp + (work ? (i ? 0.7 : -0.3) : 0)); to(l.b, k, -lift * 0.95 * amp - (work ? 0.35 : 0)); } });
-    arms.forEach((l, i) => { const w = i ? -s : s;
+    if (gest === 'no') to(head, k, 0, Math.sin(t * 8) * 0.45); if (gest === 'thumb') to(head, k, Math.sin(t * 7) * 0.16);
+    arms.forEach((l, i) => { const w = i ? -s : s, G = gest && GEST[gest]?.(i, t, beat); if (G) { to(l.a, k, ...G[0]); to(l.b, k, ...G[1]); return; }
       if (work) { to(l.a, k, 1.35 + Math.sin(t * 13 + i) * 0.16, 0, i ? -0.2 : 0.2); to(l.b, k, 0.25); }
-      else if (hold) { to(l.a, k, 1.0 + hit * 0.9 + s * 0.05 * amp, 0, i ? -0.28 : 0.28); to(l.b, k, 0.55 - hit * 0.5); }
+      else if (hold) { to(l.a, k, 1.0 + lift + hit * 0.9 + s * 0.05 * amp, 0, i ? -0.28 : 0.28); to(l.b, k, 0.55 - hit * 0.5); }
       else if (p.air) { to(l.a, k, 0.6, 0, i ? 1.7 : -1.7); to(l.b, k, 0.4); }
       else { to(l.a, k, w * 0.95 * amp + (i ? hit * 2.2 : 0) + Math.sin(t * 1.6 + i) * 0.03, 0, (i ? 1 : -1) * (0.1 + 0.06 * amp + Math.sin(t * 2.1) * 0.012)); to(l.b, k, 0.2 + 0.75 * amp - (i ? hit * 0.2 : 0)); } });
   }
@@ -152,7 +165,7 @@ export function thing(kind) {
   if (kind === 'box') { box(0.34, 0.24, 0.2, mat(0xe8f6ff, { roughness: 0.08, transparent: true, opacity: 0.35 }), 0, 0, 0, g, 0.06); for (let i = 0; i < 16; i++) add(shape('gem', () => new THREE.OctahedronGeometry(0.06)), mat(0x2fc4ff, { roughness: 0.05, flatShading: true, ...GLOW(0x0a70d0, 0.8) }), Math.sin(i * 2.4) * 0.11, -0.07 + (i % 4) * 0.04, Math.cos(i * 1.7) * 0.05, g, i, i * 2); box(0.34, 0.04, 0.05, 0xf4f8ff, 0, 0.13, 0, g, 0.01); box(0.36, 0.018, 0.06, 0xd3222a, 0, 0.155, 0, g, 0.005); }
   if (kind === 'wrench') { box(0.05, 0.03, 0.34, S(0xc6ccd4), 0, 0, 0.03, g, 0.012); box(0.13, 0.034, 0.1, S(0xc6ccd4), 0, 0, -0.18, g, 0.015); box(0.05, 0.04, 0.06, 0x111111, 0, 0, -0.215, g, 0); box(0.055, 0.036, 0.16, RED, 0, 0, 0.13, g, 0.015); }
   if (kind === 'ext') { tube(0.11, 0.42, RED, 0, -0.04, 0, g); ball(0.11, RED, 0, 0.17, 0, g).scale.y = 0.6; tube(0.035, 0.09, S(0x333333), 0, 0.25, 0, g); box(0.04, 0.03, 0.18, S(0x222222), 0, 0.3, 0.03, g, 0.01); tube(0.022, 0.3, 0x111111, 0.1, 0.1, -0.08, g, 0.03, 0.5); box(0.14, 0.13, 0.01, 0xffffff, 0, 0, -0.112, g, 0); }
-  if (kind === 'tire' || kind === 'flat') { const w = wheel(kind === 'flat'); w.rotation.y = Math.PI / 2; g.add(w); }
+  if (kind === 'tire' || kind === 'flat') { const w = wheel(kind === 'flat'); if (kind === 'flat') w.scale.setScalar(0.88); w.rotation.y = Math.PI / 2; g.add(w); }
   if (kind === 'water' || kind === 'gas') { const c = kind === 'water' ? 0x2f7fe0 : 0xd8322a; box(0.28, 0.38, 0.38, mat(c, { roughness: 0.45 }), 0, -0.03, 0, g, 0.05); box(0.05, 0.05, 0.22, mat(c, { roughness: 0.45 }), 0, 0.2, 0.04, g, 0.02); for (const z of [-0.05, 0.14]) box(0.05, 0.08, 0.04, mat(c, { roughness: 0.45 }), 0, 0.16, z, g, 0.01); tube(0.035, 0.16, 0xf2d21a, 0, 0.2, -0.17, g, 0.025, -0.7); add(new THREE.PlaneGeometry(0.28, 0.16), sign(kind === 'water' ? 'WATER' : 'FUEL', 1.75, 1, kind === 'water' ? '#1c57a6' : '#7d130e', '#fff', 120), 0.142, -0.02, 0, g, 0, Math.PI / 2); add(new THREE.PlaneGeometry(0.28, 0.16), sign(kind === 'water' ? 'WATER' : 'FUEL', 1.75, 1, kind === 'water' ? '#1c57a6' : '#7d130e', '#fff', 120), -0.142, -0.02, 0, g, 0, -Math.PI / 2); }
   return bake(g);
 }
@@ -167,6 +180,7 @@ export function wheel(flat) {
 // ---------- things on the road ----------
 export function roadThing(kind) {
   const g = group();
+  if (kind.startsWith('rock')) { const r = [0.55, 0.85, 1.2][+kind[4]], q = new THREE.IcosahedronGeometry(r * 1.06, 2), p = q.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = 1 + 0.09 * Math.sin(v.x * 9 / r + r * 7) * Math.cos(v.y * 7 / r) + 0.07 * Math.sin(v.z * 8 / r + 2); v.multiplyScalar(n); p.setXYZ(i, v.x, v.y, v.z); } q.computeVertexNormals(); add(q, mat([0x8a8078, 0x7a716a, 0x6d655f][+kind[4]], { roughness: 0.95, flatShading: true }), 0, 0, 0, g); }
   if (kind === 'hay') { const h = mat(0xe8c25a, { roughness: 1 }); box(1.24, 0.9, 1.24, h, 0, 0, 0, g, 0.07); for (const x of [-0.32, 0.32]) box(0.05, 0.92, 1.26, 0xb5803a, x, 0, 0, g, 0.01); for (let i = 0; i < 16; i++) { const s = box(0.03, 0.03, 0.34, i % 2 ? 0xf5dc8a : 0xcfa040, Math.sin(i * 3) * 0.5, (i % 2 ? 1 : -1) * 0.45, Math.cos(i * 5) * 0.45, g, 0); s.rotation.y = i; } }
   if (kind === 'mailbox') { box(0.1, 1, 0.1, 0x8a5a33, 0, -0.1, 0, g, 0.02); box(0.26, 0.18, 0.48, 0x35a4ff, 0, 0.42, 0, g, 0.03); tube(0.13, 0.48, 0x35a4ff, 0, 0.5, 0, g, 0.13, Math.PI / 2); box(0.02, 0.2, 0.06, 0xe2382d, 0.15, 0.62, 0.05, g, 0); }
   if (kind === 'bin') { tube(0.26, 0.76, mat(0x8a949e, STEEL), 0, -0.07, 0, g, 0.31); for (const y of [-0.25, 0.1]) ring(0.29, 0.015, mat(0x6c757e, STEEL), 0, y, 0, g, Math.PI / 2); tube(0.33, 0.06, mat(0xa3adb7, STEEL), 0, 0.34, 0, g); box(0.16, 0.05, 0.05, 0x3a4048, 0, 0.4, 0, g, 0.01); }

@@ -9,7 +9,7 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-<div id="haze"></div><div id="maskv"></div><div id="dark"></div><div id="fade"></div><div id="stun"></div>
+<div id="haze"></div><div id="maskv"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="mg" cx=".5" cy=".4" r=".75"><stop offset=".55" stop-color="#1c2026"/><stop offset="1" stop-color="#050608"/></radialGradient><radialGradient id="fg" cx=".5" cy=".45" r=".6"><stop offset=".68" stop-color="#cfe8ee" stop-opacity="0"/><stop offset="1" stop-color="#cfe8ee" stop-opacity=".42"/></radialGradient></defs><path id="fog" fill="url(#fg)" d="M120 90H1480V760H120Z"/><path fill="url(#mg)" fill-rule="evenodd" d="M-400-300H2000V1200H-400ZM430 70C170 70 90 210 90 400S190 745 440 745C610 745 720 700 760 590Q800 520 840 590C880 700 990 745 1160 745 1410 745 1510 590 1510 400S1430 70 1170 70C1000 70 900 78 800 78S600 70 430 70Z"/><path fill="none" stroke="#454d58" stroke-width="16" d="M430 70C170 70 90 210 90 400S190 745 440 745C610 745 720 700 760 590Q800 520 840 590C880 700 990 745 1160 745 1410 745 1510 590 1510 400S1430 70 1170 70C1000 70 900 78 800 78S600 70 430 70Z"/><g fill="none" stroke="#ffffff" stroke-opacity=".13" stroke-width="12" stroke-linecap="round"><path d="M170 250Q220 140 350 120M1240 120Q1370 140 1430 250"/></g><g><ellipse cx="560" cy="880" rx="150" ry="120" fill="#1d6f92"/><ellipse cx="560" cy="862" rx="112" ry="84" fill="#0d1216"/><ellipse cx="1040" cy="880" rx="150" ry="120" fill="#1d6f92"/><ellipse cx="1040" cy="862" rx="112" ry="84" fill="#0d1216"/></g></svg></div><div id="frame"></div><div id="dark"></div><div id="fade"></div><div id="stun"></div>
 <div id="hud" hidden>
   <div id="top">
     <div class="chip" id="bags"><span>BAGS</span><b id="boxes"></b></div>
@@ -20,14 +20,18 @@
   <div id="side">
     <div class="line" id="pocketChip"><span>POCKET</span><b id="pocket"></b></div>
     <div class="line meter" id="fuel"><span>FUEL</span><i><u id="fuelB"></u></i></div>
-    <div class="line meter" id="heat"><span>HEAT</span><i><u id="heatB"></u></i></div>
+    <div class="line meter" id="heat"><span>POLICE</span><i><u id="heatB"></u></i></div>
     <b id="own"></b><b id="fast"></b><b id="tips"></b>
   </div>
   <div id="turn" hidden><b id="turnA"></b><span id="turnB"></span></div>
   <div id="job" hidden><span id="jobT"></span><i id="jobB"></i></div>
   <div id="raid" hidden><h4 id="raidT"></h4><ul id="raidL"></ul></div>
   <div id="call" hidden><i id="callF"></i><div><b id="callW"></b><p id="callT"></p></div></div>
-  <div id="todo"><span>NEXT</span><b id="goal"></b></div>
+  <div id="todo"><span id="phase"></span><b id="goal"></b></div>
+  <div id="maskChip" hidden></div>
+  <div id="mark" hidden><i>▲</i><b id="markD"></b></div>
+  <div id="ask" hidden><h4 id="askQ"></h4><div id="askA"></div><i id="askB"></i></div>
+  <div id="talkers"></div>
   <div id="msg"></div>
   <div id="cross"></div><div id="ring" hidden></div>
   <div id="prompt" hidden><kbd id="pKey"></kbd><span id="pText"></span></div>
@@ -39,7 +43,7 @@
   <div id="help" hidden></div>
   <div id="intro" hidden><span id="introN"></span><h2 id="introT"></h2><p id="introP"></p><b id="introG"></b></div>
   <div id="phone" hidden><header><b id="phT"></b><span id="phS"></span></header><div id="phG"></div><h4>CREW</h4><ul id="phC"></ul><h4>KEYS</h4><p id="phK"></p></div>
-  <div id="pad"><i></i></div><button id="bUse">USE</button><button id="bAct">THROW</button><button id="bJump">JUMP</button><button id="bPause" aria-label="Pause">II</button><button id="bPhone" aria-label="Phone">☰</button>
+  <div id="pad"><i></i></div><button id="bUse">USE</button><button id="bAct">THROW</button><button id="bJump">JUMP</button><button id="bPause" aria-label="Pause">II</button><button id="bPhone" aria-label="Phone">☰</button><button id="vBtn2" aria-label="Voice chat" hidden>🎤</button>
 </div>
 <div id="menu" hidden>
   <div id="board">
@@ -55,7 +59,7 @@
   <div id="plate"><b id="plN"></b><span id="plR"></span><i><u id="plB"></u></i><div><em id="plM"></em><em id="plP"></em></div></div>
 </div>
 <div id="stage"></div>
-<div id="lobby" class="panel" hidden><p>Tell your friends this code</p><h2 id="roomCode"></h2><ul id="players"></ul><button class="main" id="start">Start the trip</button><p id="wait">Waiting for the owner to start…</p></div>
+<div id="lobby" class="panel" hidden><p>Tell your friends this code</p><h2 id="roomCode"></h2><ul id="players"></ul><button class="main dim" id="vBtn">Voice chat: off (click to talk)</button><button class="main" id="start">Start the trip</button><p id="wait">Waiting for the owner to start…</p></div>
 <div id="pause" class="panel" hidden><h2>PAUSED</h2><label>Mouse speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="music" type="range" min="0" max="1" step="0.05"></label><button class="main" id="resume">Back to the game</button><button class="main dim" id="quit">Leave the trip</button></div>
 <div id="end" class="panel" hidden><h2 id="endTitle"></h2><div id="stars"></div><div id="money"></div><p id="endText"></p><ul id="bill"></ul><h3 id="splitName"></h3><ul id="split"></ul><p id="account"></p><ul id="awards"></ul><p id="best"></p><button class="main" id="again">Next chapter</button><button class="main dim" id="toMenu">Menu</button><p id="endWait">Waiting for the owner…</p></div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
