@@ -2,14 +2,15 @@
 import * as THREE from 'three';
 import { GLTFLoader, mergeGeometries } from './vendor/addons.js';
 import { makeWorld, ROAD } from './world.js';
+import { buildScenery } from './scenery.js';
 import { add, box, tube, ball, group, mat, sign, person, pose, bake, drawn, STEEL, GLOW } from './parts.js';
 
 // Skies are bright (HDR) photos (Poly Haven, CC0) stored as two small pictures: the colours, and how much brighter each spot really is.
 const SKIES = {
   day: { file: 'sky_day', k: 0.41558, G: 4.4881, direction: [0.7566, 0.42, 0.6486], fog: 0xb9cbdc, sun: 0xffe2b8, power: 4.2, light: 1.1, exposure: 0.8 },
   sunset: { file: 'sky_sunset', k: 0.44755, G: 11.9694, direction: [0.8098, 0.38, 0.5853], fog: 0xd09a78, sun: 0xffa45e, power: 4.6, light: 1, exposure: 0.85 },
-  night: { file: 'sky_night', cap: 2.6, k: 1.47977, G: 16.4602, direction: [0.7783, 0.5, 0.5553], fog: 0x1c2c4c, sun: 0xa8c4ff, power: 2.4, light: 1.3, exposure: 1.1 },
-  desert: { file: 'sky_desert', cap: 40, k: 1.36898, G: 17.6819, direction: [0.6107, 0.6555, 0.4443], tint: [1.25, 1.05, 0.88], fog: 0xe3b98e, sun: 0xffe6bd, power: 4.6, light: 0.95, exposure: 0.76 },
+  night: { file: 'sky_night', cap: 2.6, tint: [0.5, 0.62, 1], k: 1.47977, G: 16.4602, direction: [0.7783, 0.5, 0.5553], fog: 0x1c2c4c, sun: 0xa8c4ff, power: 2.4, light: 1.3, exposure: 1.1 },
+  desert: { file: 'sky_day', k: 0.41558, G: 4.4881, direction: [0.7566, 0.42, 0.6486], tint: [1.06, 1, 0.92], fog: 0xe8cda6, sun: 0xffdca6, power: 4.4, light: 1.1, exposure: 0.8 },
 };
 const loader = new THREE.TextureLoader(), gltf = new GLTFLoader(), kept = new Map();
 const keep = (k, make) => { if (!kept.has(k)) kept.set(k, make()); return kept.get(k); };
@@ -39,9 +40,10 @@ export async function buildLand(renderer, seed, wanted) {
   const w = makeWorld(seed, wanted), b = w.biome, g = new THREE.Group(), own = [], std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...o }); own.push(m); return m; };
   const [sky, map, normalMap, road, roadN, roadR] = await Promise.all([skyOf(renderer, b.sky), photo(`${b.ground}_color`, true), photo(`${b.ground}_normal`), photo('asphalt_color', true), photo('asphalt_normal'), photo('asphalt_rough')]);
   // many small things: only the ones close to you are drawn
-  const crowds = [], crowd = (m, reach) => { const n = m.count, all = m.instanceMatrix.array.slice(), col = m.instanceColor?.array.slice(); crowds.push({ m, n, all, col, reach: reach * reach }); return m; };
+  const shade = (m) => { m.userData.close = 0; let n = 0; m.onBeforeShadow = () => { n = m.count; m.count = m.userData.close; }; m.onAfterShadow = () => { m.count = n; }; }; // only what stands close by throws a shadow
+  const crowds = [], crowd = (m, reach) => { shade(m); const n = m.count, all = m.instanceMatrix.array.slice(), col = m.instanceColor?.array.slice(); crowds.push({ m, n, all, col, reach: reach * reach }); return m; };
   // the ground, with soft patches of light and dark so that the photo does not repeat
-  const soil = std({ map, normalMap, color: b.tint, vertexColors: true, normalScale: new THREE.Vector2(0.8, 0.8) });
+  const soil = std({ map, normalMap, color: new THREE.Color(b.tint).multiply(new THREE.Color(...b.glow)), vertexColors: true, normalScale: new THREE.Vector2(0.8, 0.8) });
   const wave = (x, z) => 0.86 + 0.16 * Math.sin(x / 37 + Math.sin(z / 51) * 2) * Math.sin(z / 43) + 0.08 * Math.sin(x / 9 + z / 13);
   const ground = (pos, idx, unit) => {
     const geo = new THREE.BufferGeometry(), uv = new Float32Array((pos.length / 3) * 2), col = new Float32Array(pos.length);
@@ -60,7 +62,7 @@ export async function buildLand(renderer, seed, wanted) {
     ground(pos, idx, 24);
   }
   const strip = (from, to, m, a = 0, c = 0, lift = 0) => { const s = w.strip(from, to, a, c, lift), geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(s.pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(s.uv, 2)); geo.setIndex(s.idx); geo.computeVertexNormals(); const o = new THREE.Mesh(geo, m); o.receiveShadow = true; g.add(o); return o; };
-  const tar = std({ map: road, normalMap: roadN, roughnessMap: roadR, color: b.road, side: THREE.DoubleSide }), dirt = std({ map, normalMap, color: new THREE.Color(b.tint).multiplyScalar(0.72), side: THREE.DoubleSide });
+  const tar = std({ map: road, normalMap: roadN, roughnessMap: roadR, color: new THREE.Color(b.road).multiplyScalar(1.7), side: THREE.DoubleSide }), dirt = std({ map, normalMap, color: new THREE.Color(b.tint).multiply(new THREE.Color(...b.glow)).multiplyScalar(0.8), side: THREE.DoubleSide });
   const white = std({ color: 0xe9e6da, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }), yellow = std({ color: 0xf0b429, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
   strip(-ROAD, ROAD, tar); strip(-ROAD - 3.5, -ROAD, dirt, 0.4, 0); strip(ROAD, ROAD + 3.5, dirt, 0, 0.4); strip(-ROAD + 0.35, -ROAD + 0.53, white, 0, 0, 0.012); strip(ROAD - 0.53, ROAD - 0.35, white, 0, 0, 0.012);
   { // dashes
@@ -110,10 +112,11 @@ export async function buildLand(renderer, seed, wanted) {
   // small stones and grass beside the road
   {
     const green = b.ground === 'grass', n = 5200, d = new THREE.Object3D(), blade = green ? mergeGeometries([0, 1, 2, 3, 4].map((i) => new THREE.ConeGeometry(0.035, 0.42, 3).translate(0, 0.2, 0).rotateZ((i - 2) * 0.24).rotateY(i * 1.3).translate(Math.sin(i * 2) * 0.09, 0, Math.cos(i * 2) * 0.09))) : new THREE.DodecahedronGeometry(0.13);
-    const m = new THREE.InstancedMesh(blade, std({ color: 0xffffff }), n), c = new THREE.Color(), base = green ? [0.27, 0.45, 0.33] : b.ground === 'snow' ? [0.6, 0.12, 0.72] : [0.06, 0.35, 0.38];
-    for (let i = 0; i < n; i++) { const p = w.beside(Math.random() * (w.length + 100) - 60, (i % 2 ? 1 : -1) * (ROAD + 1.9 + Math.random() ** 2 * 22)); d.position.set(p.x, w.ground(p.x, p.z) - 0.02, p.z); d.rotation.set(0, Math.random() * 6, 0); d.scale.setScalar(0.5 + Math.random() ** 2 * 1.6); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, c.setHSL(base[0] + Math.random() * 0.03, base[1], base[2] * (0.7 + Math.random() * 0.6))); }
+    const m = new THREE.InstancedMesh(blade, std({ color: 0xffffff }), n), c = new THREE.Color(), base = green ? [0.27, 0.55, 0.36] : b.ground === 'snow' ? [0.6, 0.12, 0.72] : [0.06, 0.35, 0.38];
+    for (let i = 0; i < n; i++) { const p = w.beside(Math.random() * (w.length + 100) - 60, (i % 2 ? 1 : -1) * (ROAD + 1.9 + Math.random() ** 2 * 22)); d.position.set(p.x, w.ground(p.x, p.z) - (w.onYard(p.x, p.z, 1) ? 9 : 0.02), p.z); d.rotation.set(0, Math.random() * 6, 0); d.scale.setScalar(0.5 + Math.random() ** 2 * 1.6); d.updateMatrix(); m.setMatrixAt(i, d.matrix); m.setColorAt(i, c.setHSL(base[0] + Math.random() * 0.03, base[1], base[2] * (0.7 + Math.random() * 0.6))); }
     m.receiveShadow = true; m.frustumCulled = false; g.add(crowd(m, 75));
   }
+  const scenery = buildScenery(w, g, crowd);
   // houses
   const floats = [];
   for (const o of w.houses) model(o.name).then(({ geometry, material }) => { const m = new THREE.Mesh(geometry, material); m.position.set(o.x, o.y, o.z); m.rotation.y = o.yaw; m.scale.setScalar(o.tall); m.castShadow = m.receiveShadow = true; g.add(m); if (o.float) { floats.push([m, o.y]); const c = add(new THREE.CylinderGeometry(1.2, 5, 13, 28, 1, true), new THREE.MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }), o.x, o.y - 5.5, o.z, g); c.castShadow = c.receiveShadow = false; } }).catch(() => {});
@@ -122,7 +125,7 @@ export async function buildLand(renderer, seed, wanted) {
   for (const name of new Set(w.trees.map((t) => t.name))) Promise.all([model(name), model(`${name}_far`)]).then(([near, far]) => {
     const list = w.trees.filter((t) => t.name === name), d = new THREE.Object3D(), c = new THREE.Color();
     for (const t of list) { d.position.set(t.x, t.y, t.z); d.rotation.set(0, t.yaw, 0); d.scale.setScalar(t.tall); d.updateMatrix(); t.m = d.matrix.clone(); }
-    const mk = (o, cast) => { const m = new THREE.InstancedMesh(o.geometry, near.material, list.length); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.setColorAt(0, c.set(0xffffff)); g.add(m); return m; };
+    const mk = (o, cast) => { const m = new THREE.InstancedMesh(o.geometry, near.material, list.length); m.castShadow = cast; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; shade(m); m.setColorAt(0, c.set(0xffffff)); g.add(m); return m; };
     herds.push({ list, near: mk(near, true), far: mk(far, false) });
   }).catch(() => {});
   const c = new THREE.Color(), out = { cull: 0 };
@@ -137,13 +140,14 @@ export async function buildLand(renderer, seed, wanted) {
   out.world = w; out.group = g; out.sky = sky;
   out.update = (eye, dt, time, got = []) => {
     let shown = 0; w.coins.forEach((o, i) => { if (got.includes(i) || (o.x - eye.x) ** 2 + (o.z - eye.z) ** 2 > 28000) return; goldAt.position.set(o.x, o.y + 0.15 + Math.sin(time * 3 + i) * 0.08, o.z); goldAt.rotation.y = time * 2.6 + i * 0.5; goldAt.updateMatrix(); gold.setMatrixAt(shown++, goldAt.matrix); }); gold.count = shown; gold.instanceMatrix.needsUpdate = true;
+    scenery.update(eye, dt, time);
     for (const [m, y] of floats) { m.position.y = y + Math.sin(time) * 0.6; m.rotation.y += dt * 0.4; }
     const close = (eye.x - end.x) ** 2 + (eye.z - end.z) ** 2 < 14000; for (const p of crew) p.visible = close;
     if (close) crew.forEach((p, i) => pose(p, { move: 0, pitch: Math.sin(time * 2 + i) * 0.1, act: Math.floor(time / 1.5 + i * 0.4), stun: 0 }, dt, {}));
     if ((out.cull -= dt) > 0) return; out.cull = 0.35;
-    for (const k of crowds) { let c = 0; for (let i = 0; i < k.n; i++) { const o = i * 16; if ((k.all[o + 12] - eye.x) ** 2 + (k.all[o + 14] - eye.z) ** 2 > k.reach) continue; k.m.instanceMatrix.array.set(k.all.subarray(o, o + 16), c * 16); if (k.col) k.m.instanceColor.array.set(k.col.subarray(i * 3, i * 3 + 3), c * 3); c++; } k.m.count = c; k.m.instanceMatrix.needsUpdate = true; if (k.col) k.m.instanceColor.needsUpdate = true; }
-    for (const h of herds) { let a = 0, f = 0; for (const t of h.list) { const d = (t.x - eye.x) ** 2 + (t.z - eye.z) ** 2; if (d > 250000) continue; const m = d < 1900 ? h.near : h.far, i = d < 1900 ? a++ : f++; m.setMatrixAt(i, t.m); m.setColorAt(i, c.set(t.color || 0xffffff)); } for (const [m, n] of [[h.near, a], [h.far, f]]) { m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+    for (const k of crowds) { let c = 0; for (const [from, to] of [[0, 2600], [2600, k.reach]]) { if (from) k.m.userData.close = c; for (let i = 0; i < k.n; i++) { const o = i * 16, d2 = (k.all[o + 12] - eye.x) ** 2 + (k.all[o + 14] - eye.z) ** 2; if (d2 < from || d2 >= to) continue; k.m.instanceMatrix.array.set(k.all.subarray(o, o + 16), c * 16); if (k.col) k.m.instanceColor.array.set(k.col.subarray(i * 3, i * 3 + 3), c * 3); c++; } } k.m.count = c; k.m.instanceMatrix.needsUpdate = true; if (k.col) k.m.instanceColor.needsUpdate = true; }
+    for (const h of herds) { let a = 0, f = 0; for (const t of h.list) { const d = (t.x - eye.x) ** 2 + (t.z - eye.z) ** 2; if (d > 160000) continue; const m = d < 1100 ? h.near : h.far, i = d < 1100 ? a++ : f++; m.setMatrixAt(i, t.m); m.setColorAt(i, c.set(t.color || 0xffffff)); } for (const [m, n] of [[h.near, a], [h.far, f]]) { m.count = m.userData.close = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
   };
-  out.free = () => { g.removeFromParent(); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); for (const m of own) m.dispose(); };
+  out.free = () => { scenery.free(); g.removeFromParent(); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); for (const m of own) m.dispose(); };
   return out;
 }

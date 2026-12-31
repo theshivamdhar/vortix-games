@@ -2,6 +2,7 @@
 // Inside the RV you are measured from its floor (f = 1) and ride along; outside you are measured from the world (f = 0).
 // in = true means in the room of the RV. The only way in or out is an open door: nothing else can put you through a wall.
 import * as THREE from 'three';
+import { YARD, SHOP } from './world.js';
 import { SOLIDS, STEPS, LADDER, SEAT, TALL } from './layout.js';
 const FURNITURE = SOLIDS.filter((o) => ['seat', 'crates', 'table', 'spare', 'stove', 'cooler', 'rack', 'dash'].includes(o.tag));
 const R = 0.27, HIGH = 1.72, STEP = 0.52, G = 14;
@@ -29,7 +30,7 @@ export function walk(me, S, land, dt, want) { // want: x right, z forward, jump,
   me.lift *= Math.exp(-dt * 11); me.tilt += ((me.f ? 1 : 0) - me.tilt) * Math.min(1, dt * 7);
   const up = a.set(0, 1, 0).applyQuaternion(q.fromArray(rv.q)).y, can = me.stun <= 0;
   if (me.f && up < 0.4 && !me.in) alight(me, rv);
-  const s = Math.sin(me.yaw), c = Math.cos(me.yaw), fast = (want.run ? 5.2 : 3.6) * (want.slow || 1), wx = can ? (want.x * c - want.z * s) * fast : 0, wz = can ? (-want.x * s - want.z * c) * fast : 0;
+  const s = Math.sin(me.yaw), c = Math.cos(me.yaw), fast = (want.run ? 5.2 : 3.6) * (want.fast || 1) * (want.slow || 1), wx = can ? (want.x * c - want.z * s) * fast : 0, wz = can ? (-want.x * s - want.z * c) * fast : 0;
   const grip = me.stun > 0 ? (me.ground ? 2.5 : 0.1) : me.ground ? 11 : 1.8;
   me.v[0] += (wx - me.v[0]) * Math.min(1, grip * dt); me.v[2] += (wz - me.v[2]) * Math.min(1, grip * dt);
   // braking, turning and hills push you around on board
@@ -39,7 +40,9 @@ export function walk(me, S, land, dt, want) { // want: x right, z forward, jump,
   me.climb = can && !me.in && up > 0.7 && l[0] > LADDER.x0 && l[0] < LADDER.x1 && l[2] > LADDER.z0 && l[2] < LADDER.z1 && l[1] < 2.6 && l[1] > -1.5 && Math.abs(ahead) > 0.3;
   if (me.climb) { if (!me.f) { board(me, rv); l = me.p; } me.v[1] = -ahead * 2.6; me.v[0] *= 0.6; if (ahead > 0) { me.p[2] += dt; me.v[1] = -2.4; } }
   else me.v[1] -= G * dt;
-  if (want.jump && can && me.ground) { me.v[1] = 5.3; me.ground = false; sound.push('jump'); }
+  // a jump pressed a moment too early, or just after the edge, still counts
+  me.wish = want.jump ? 0.13 : Math.max(0, (me.wish || 0) - dt); me.stood = me.ground ? 0.1 : Math.max(0, (me.stood || 0) - dt);
+  if (me.wish > 0 && can && me.stood > 0) { me.wish = me.stood = 0; me.v[1] = 5.3; me.ground = false; sound.push('jump'); }
   const fall = me.v[1], was = me.ground;
   me.ground = false;
   const steps = Math.max(1, Math.ceil((Math.hypot(...(me.f ? me.v : [lv[0], me.v[1], lv[2]])) * dt) / 0.12));
@@ -86,6 +89,7 @@ export function walk(me, S, land, dt, want) { // want: x right, z forward, jump,
     } else if (!me.f && was && me.v[1] <= 0 && w[1] - g < 0.3) { me.p[1] = g; me.ground = true; }
     else if (me.f && !me.ground && !me.climb && (Math.abs(me.p[0]) > 2.35 || me.p[2] > 5.45 || me.p[2] < -7.4)) alight(me, rv);
     if (!me.f) {
+      yard(me, land);
       for (const o of land.around(me.p[0], me.p[2])) push(me, o.x, o.z, o.r + (o.top ? 0 : R), o.y, o.top || o.y + 6);
       for (const o of S.props) if (o.kind === 'boulder' || o.kind === 'cow' || o.kind === 'stump') push(me, o.p[0], o.p[2], (o.kind === 'cow' ? 0.8 : 0.75) + R, o.p[1] - 1, o.p[1] + 0.75);
         else if (o.kind === 'log') { a.set(1, 0, 0).applyQuaternion(q.fromArray(o.q)); const t = Math.max(-4.6, Math.min(4.6, (me.p[0] - o.p[0]) * a.x + (me.p[2] - o.p[2]) * a.z)); push(me, o.p[0] + a.x * t, o.p[2] + a.z * t, 0.5 + R, o.p[1] - 1, o.p[1] + 0.5); }
@@ -129,6 +133,21 @@ function room(me, doors, before) {
   if (p[1] <= floor) { p[1] = floor; if (me.v[1] < 0) me.v[1] = 0; me.ground = true; }
   if (p[1] > HEAD) { p[1] = HEAD; if (me.v[1] > 0) me.v[1] = 0; }
 }
+// walls, shelves and pumps of a fuel stop
+function yard(me, land) {
+  const o = land.yardOf(me.p[0], me.p[2]); if (!o) return; const l = o.into(me.p[0], me.p[2]); let y = me.p[1] - o.y, moved = false;
+  for (let pass = 0; pass < 2; pass++) for (const b of YARD) {
+    if (l[0] <= b.x0 - R || l[0] >= b.x1 + R || l[1] <= b.z0 - R || l[1] >= b.z1 + R || y >= b.y1 || y + HIGH <= b.y0) continue;
+    if (b.y0 > 1) { if (me.v[1] > 0) me.v[1] = 0; continue; }
+    if (b.y1 < 2.5 && y > b.y1 - 0.4 && me.v[1] <= 0) { me.p[1] = o.y + b.y1; y = b.y1; me.v[1] = 0; me.ground = true; continue; } // on top of it
+    const d = [l[0] - (b.x0 - R), b.x1 + R - l[0], l[1] - (b.z0 - R), b.z1 + R - l[1]], to = (k) => { const p = [...l]; p[k < 2 ? 0 : 1] += (k % 2 ? 1 : -1) * (d[k] + 1e-4); return p; }, taken = (p) => YARD.some((c) => c !== b && c.y0 < 1 && y < c.y1 - 0.02 && p[0] > c.x0 - R && p[0] < c.x1 + R && p[1] > c.z0 - R && p[1] < c.z1 + R);
+    const ways = [0, 1, 2, 3].sort((i, j) => d[i] - d[j]), p = to(ways.find((k) => d[k] < 0.9 && !taken(to(k))) ?? ways[0]); l[0] = p[0]; l[1] = p[1]; moved = true; // never out of one wall into the next
+  }
+  // whatever happened above: the only way in or out of the shop is its door
+  const room = l[0] > SHOP.x0 + 0.1 && l[0] < SHOP.x1 - 0.1 && Math.abs(l[1]) < SHOP.z - 0.1 && y < SHOP.tall, was = me.shop; me.shop = { room, l: [...l] };
+  if (was && was.room !== room && !(l[0] < SHOP.x0 + 0.6 && Math.abs(l[1]) < SHOP.door) && Math.hypot(l[0] - was.l[0], l[1] - was.l[1]) < 1) { l[0] = was.l[0]; l[1] = was.l[1]; me.shop = was; moved = true; }
+  if (moved) { const w = o.out(l[0], 0, l[1]); me.p[0] = w[0]; me.p[2] = w[2]; }
+}
 function push(me, x, z, r, y0, y1) {
   const dx = me.p[0] - x, dz = me.p[2] - z, d = Math.hypot(dx, dz);
   if (d >= r || me.p[1] + HIGH < y0) return;
@@ -143,6 +162,8 @@ export function eyes(me, rv, camera, time) {
   camera.quaternion.setFromEuler(e);
   // the head tilts along with the RV, and turns level again softly when you step out
   const flat = camera.quaternion.clone(), turnBy = heading(rv);
+  // your head is pressed back, forward and sideways when the RV pulls, brakes and turns
+  if (me.f) { const k = 1; me.lean = me.lean || [0, 0]; me.lean[0] += (Math.max(-6, Math.min(6, rv.a[0])) - me.lean[0]) * 0.08; me.lean[1] += (Math.max(-6, Math.min(6, rv.a[2])) - me.lean[1]) * 0.08; e.set(me.lean[1] * 0.0035 * k, 0, me.lean[0] * 0.007 * k); camera.quaternion.premultiply(level.setFromEuler(e)); }
   if (me.f) { flat.premultiply(level.setFromAxisAngle(UP, turnBy)); camera.quaternion.premultiply(q.fromArray(rv.q)); a.fromArray(p).applyQuaternion(q); camera.position.set(a.x + rv.p[0], a.y + rv.p[1], a.z + rv.p[2]); }
   else { camera.position.set(...p); if (me.tilt > 0.01) camera.quaternion.premultiply(level.setFromAxisAngle(UP, -turnBy)).premultiply(q.fromArray(rv.q)); }
   if (me.tilt < 0.99) camera.quaternion.copy(flat.slerp(camera.quaternion, me.tilt));

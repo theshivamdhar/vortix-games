@@ -1,15 +1,15 @@
 // The whole trip: physics (Rapier) and rules. Only the owner of a room runs this, 60 steps a second.
 // Players walk on their own computer (walk.js) and tell this file where they are.
-import { makeWorld, ROAD } from './world.js';
+import { makeWorld, ROAD, STOPS, YARD, LOT, LANE, GOODS, PUMPS } from './world.js';
 import { SOLIDS, HX, HOME, SPOT, FOOD, TOOLS, NAMES, WHEELS, WHEEL_R, FLAT, SEAT, WINCH, inside, upon, targets } from './layout.js';
 
-export const TIME = 420, OVERTIME = 90, SWAP = 45, DT = 1 / 60, MATE = 99; // MATE: your cousin, who does the other job when you play alone
+export const TIME = 480, OVERTIME = 90, SWAP = 45, DT = 1 / 60, MATE = 99; // MATE: your cousin, who does the other job when you play alone
 export const goalOf = (trip, n) => Math.min(12, 4 + n * 2 + Math.min(6, Math.max(0, trip - 1)));
 const LAND = 1, RV = 2, ITEM = 4, BODY = 8, HEAVY = 16;
 const groups = (me, others) => ((me << 16) | others) >>> 0;
 const rand = (a, b) => a + Math.random() * (b - a), pick = (l) => l[Math.floor(Math.random() * l.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const SHAPE = { sugar: [0.17, 0.2, 0.12, 2], syrup: [0.12, 0.2, 0.12, 2], dye: [0.15, 0.15, 0.15, 1.5], tray: [0.3, 0.05, 0.2, 2], slab: [0.28, 0.05, 0.18, 2.5], box: [0.2, 0.16, 0.2, 2.5], wrench: [0.06, 0.04, 0.24, 2], ext: [0.13, 0.28, 0.13, 5], saw: [0.12, 0.13, 0.35, 5], tire: [0.5, 0.5, 0.16, 14], water: [0.15, 0.22, 0.2, 6], gas: [0.15, 0.22, 0.2, 6], flat: [0.5, 0.5, 0.16, 14] };
-const LOOSE = { boulder: [0.8, 0.7, 0.8, 420], cow: [0.45, 0.75, 1.05, 330], cone: [0.2, 0.35, 0.2, 2], barrel: [0.35, 0.5, 0.35, 18], crate: [0.45, 0.45, 0.45, 12], sign: [0.45, 1.1, 0.06, 9], stump: [0.6, 0.6, 0.6, 0], log: [4.6, 0.5, 0.5, 750], piece: [1.5, 0.5, 0.5, 70], gone: [0, 0, 0, 0], car0: [0.95, 0.6, 2.15, 650], car1: [1, 0.75, 2.4, 850], car2: [0.9, 0.62, 1.9, 550] };
+const SHAPE = { sugar: [0.17, 0.2, 0.12, 2], syrup: [0.12, 0.2, 0.12, 2], dye: [0.15, 0.15, 0.15, 1.5], tray: [0.3, 0.05, 0.2, 2], slab: [0.28, 0.05, 0.18, 2.5], box: [0.2, 0.16, 0.2, 2.5], wrench: [0.06, 0.04, 0.24, 2], ext: [0.13, 0.28, 0.13, 5], chicken: [0.1, 0.17, 0.1, 0.8], saw: [0.12, 0.13, 0.35, 5], tire: [0.5, 0.5, 0.16, 14], water: [0.15, 0.22, 0.2, 6], gas: [0.15, 0.22, 0.2, 6], flat: [0.5, 0.5, 0.16, 14] };
+const LOOSE = { boulder: [0.8, 0.7, 0.8, 420], cow: [0.45, 0.75, 1.05, 330], cone: [0.2, 0.35, 0.2, 2], hay: [0.62, 0.45, 0.62, 45], mailbox: [0.16, 0.6, 0.24, 7], bin: [0.3, 0.45, 0.3, 9], barrel: [0.35, 0.5, 0.35, 18], crate: [0.45, 0.45, 0.45, 12], sign: [0.45, 1.1, 0.06, 9], stump: [0.6, 0.6, 0.6, 0], log: [4.6, 0.5, 0.5, 750], piece: [1.5, 0.5, 0.5, 70], gone: [0, 0, 0, 0], car0: [0.95, 0.6, 2.15, 650], car1: [1, 0.75, 2.4, 850], car2: [0.9, 0.62, 1.9, 550] };
 const isCar = (o) => o.kind.startsWith('car');
 export const MASS = 3200;
 
@@ -24,14 +24,16 @@ const yawQ = (a) => [0, Math.sin(a / 2), 0, Math.cos(a / 2)];
 const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 export const blendQ = (a, b, k) => { const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1, q = [0, 1, 2, 3].map((i) => a[i] * (1 - k) + b[i] * s * k), n = Math.hypot(...q) || 1; return q.map((v) => v / n); };
 
-export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wanted, { trip = 1, up = {} } = {}) { // up: what the owner of the room bought in the garage
+export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wanted, { trip = 1, up = {}, own = [] } = {}) { // up: what the owner of the room bought in the garage
   const world = new R.World({ x: 0, y: -12, z: 0 }), land = makeWorld(seed, wanted), biome = land.biome;
   world.timestep = DT;
   const fixed = world.createRigidBody(R.RigidBodyDesc.fixed());
   const net = (c) => world.createCollider(R.ColliderDesc.trimesh(new Float32Array(c.pos), new Uint32Array(c.idx)).setFriction(1).setCollisionGroups(groups(LAND, 0xffff)), fixed);
   net(land.cells); net(land.strip(-ROAD, ROAD)); net(land.strip(-ROAD - 3.5, -ROAD, 0.4, 0)); net(land.strip(ROAD, ROAD + 3.5, 0, 0.4));
   for (const o of land.trees) if (land.nearest(o.x, o.z).d < 45) world.createCollider(R.ColliderDesc.cylinder(3, o.r).setTranslation(o.x, o.y + 2.5, o.z).setCollisionGroups(groups(LAND, 0xffff)), fixed);
-  for (const o of land.houses) if (!o.float && o.name !== 'gas') world.createCollider(R.ColliderDesc.cylinder(4, o.r).setTranslation(o.x, o.y + 3, o.z).setCollisionGroups(groups(LAND, 0xffff)), fixed);
+  for (const o of land.decor) if (o.r && land.nearest(o.x, o.z).d < 45) world.createCollider(R.ColliderDesc.cylinder(2, o.r).setTranslation(o.x, o.y + 1.9, o.z).setCollisionGroups(groups(LAND, 0xffff)), fixed);
+  for (const o of land.stops) for (const b of [{ x0: LOT.x0 - 0.5, x1: LOT.x1, z0: -LOT.z, z1: LOT.z, y0: -0.6, y1: 0 }, ...YARD]) { const c = o.out((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2); world.createCollider(R.ColliderDesc.cuboid((b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2).setTranslation(...c).setRotation(Q(yawQ(o.yaw))).setFriction(b.y1 ? 0.2 : 1).setCollisionGroups(groups(LAND, 0xffff)), fixed); }
+  for (const o of land.houses) if (!o.float) world.createCollider(R.ColliderDesc.cylinder(4, o.r).setTranslation(o.x, o.y + 3, o.z).setCollisionGroups(groups(LAND, 0xffff)), fixed);
 
   // ---------- the RV: a heavy box on four springs ----------
   const p0 = land.at(0), rvBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p0.x, p0.y + 1.3, p0.z).setRotation(Q(yawQ(-p0.h))).setCanSleep(false).setAdditionalMassProperties(MASS, { x: 0, y: -0.55, z: -0.4 }, { x: 11000, y: 12500, z: 4200 }, { x: 0, y: 0, z: 0, w: 1 }));
@@ -57,15 +59,18 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   // ---------- the state everybody sees ----------
   const s = {
     seed, biome: land.id, t: 0, left: TIME, solo: people.length === 1, goal: goalOf(trip, people.length), trip, rush: null, chase: null, fuse: 0, coins: 0, got: [], driveCash: 0, msg: '', msgT: 0, driver: people.length === 1 ? MATE : -1, swapIn: SWAP, over: null, events: [],
-    pot: { has: [], temp: 20, heat: 0, cook: 0, done: 0, fire: 0, q: 1 }, cool: [null, null], table: null, rack: [], doors: { back: 0, side: 0 }, radio: 0, vent: 0, smoke: 0, cops: 0, trouble: null, hook: { by: null, on: null }, bonus: 0,
+    pot: { has: [], temp: 20, heat: 0, cook: 0, done: 0, fire: 0, q: 1 }, cool: [null, null], table: null, rack: [], doors: { back: 0, side: 0 }, radio: 0, vent: 0, smoke: 0, cops: 0, trouble: null, hook: { by: null, on: null }, bonus: 0, fuel: 0.62, can: 1, hose: null, stop: null, own: own.filter((k) => k === 'disco' || k === 'bobble'), land,
     cash: land.cash.map((c) => [c.x, c.y + 0.25, c.z]), items: [], props: [], rv, progress: 0,
   };
-  const players = people.map((p, i) => ({ id: p.id, name: p.name, look: p.look || {}, f: 1, p: [i * 0.5 - 0.6, 0, 2.2 + (i % 2) * 0.8], v: [0, 0, 0], yaw: 0, pitch: 0, move: 0, air: 0, hold: null, inp: { ix: 0, iz: 0 }, on: '', knock: { n: 0, v: [0, 0, 0] }, stun: 0, act: 0, stats: { bonk: 0, boxes: 0, fixes: 0, fell: 0, smash: 0 } }));
+  const players = people.map((p, i) => ({ id: p.id, name: p.name, look: p.look || {}, money: clamp(Number(p.money ?? 150) || 0, 0, 1e7), bank: clamp(Number(p.bank) || 0, 0, 1e9), start: clamp(Number(p.money ?? 150) || 0, 0, 1e7), fast: 0, f: 1, p: [i * 0.5 - 0.6, 0, 2.2 + (i % 2) * 0.8], v: [0, 0, 0], yaw: 0, pitch: 0, move: 0, air: 0, hold: null, inp: { ix: 0, iz: 0 }, on: '', knock: { n: 0, v: [0, 0, 0] }, stun: 0, act: 0, stats: { bonk: 0, boxes: 0, fixes: 0, fell: 0, smash: 0 } }));
   s.players = players;
   // the cousin: a real cook with hands, only not a person
   const mate = s.solo ? { ...players[0], id: MATE, name: 'Cousin', look: { suit: 6, skin: 0, hat: 1, face: 1 }, p: [...SEAT], inp: { ix: 0, iz: 0 }, hold: null, stats: { bonk: 0, boxes: 0, fixes: 0, fell: 0, smash: 0 }, wait: 1 } : null;
   const everyone = () => (mate ? [...players, mate] : players), who = (id) => everyone().find((p) => p.id === id);
   let nextId = 1, told = {}, eventIn = 35, lastEvent = '', crashT = 0, flipT = 0, stuckT = 0, movedBy = '', caught = false, waitT = 0, driftT = 0, trouble0 = 0, wallT = 0, rope = null, bestS = -99;
+  // money: into the pocket of one player, or to the team. A fine that is too big for the pocket is paid by the team.
+  const earn = (p, n) => { if (!p || p.id === MATE) { s.bonus += n; return; } const rest = p.money + n; p.money = Math.max(0, rest); if (rest < 0) s.bonus += rest; };
+  const atWheel = () => players.find((p) => p.id === s.driver);
   const done = new Set(), say = (m, t = 3) => { s.msg = m; s.msgT = t; }, sound = (n, p) => s.events.push(p ? [n, ...p.map((v) => +v.toFixed(1))] : [n]);
   const worldOf = (p) => (p.f ? fromRV(p.p) : p.p), eye = (p) => { const w = worldOf(p); return p.f ? add(w, turn(rv.q, [0, 1.55, 0])) : add(w, [0, 1.55, 0]); };
   const dirOf = (p) => { const d = [-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch)]; return p.f ? turn(rv.q, d) : d; };
@@ -86,6 +91,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   const take = (p, it) => { unbody(it); it.home = false; it.by = p.id; p.hold = it.id; sound('grab', worldOf(p)); };
   function release(p, power = 0, dir) {
     if (s.hook.by === p.id) { s.hook.by = null; return; }
+    if (s.hose?.by === p.id) { s.hose = null; sound('click', worldOf(p)); return; }
     const it = held(p); if (!it) return;
     p.hold = null; it.by = null;
     const d = dir || dirOf(p), e = eye(p), frame = p.f ? velAt(e) : [0, 0, 0], heavy = SHAPE[it.kind][3] > 9 ? 0.6 : 1;
@@ -131,13 +137,13 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
 
   // ---------- the wheel changes hands ----------
   // it only happens at a good moment: nobody outside, nothing on fire
-  const busyNow = () => !!(s.trouble || s.vent || s.pot.fire || s.cops > 0 || s.chase || s.fuse) || players.some((p) => !p.f || !inside(...p.p.map((v, i) => (i === 1 ? v + 0.1 : v))) || p.stun > 0);
+  const busyNow = () => !!(s.trouble || s.vent || s.pot.fire || s.cops > 0 || s.chase || s.fuse || s.stop || s.hose) || players.some((p) => !p.f || !inside(...p.p.map((v, i) => (i === 1 ? v + 0.1 : v))) || p.stun > 0);
   const seatOf = (p, on) => { p.f = 1; p.p = on ? [...SEAT] : [0, 0, -3.1]; p.tele = (p.tele || 0) + 1; };
-  const hand = (from, to) => { if (s.hook.by === from.id) s.hook.by = null; const it = held(from); if (!it) return; from.hold = null; it.by = to.id; to.hold = it.id; };
+  const hand = (from, to) => { if (s.hook.by === from.id) s.hook.by = null; if (s.hose?.by === from.id) s.hose = null; const it = held(from); if (!it) return; from.hold = null; it.by = to.id; to.hold = it.id; };
   function trade(toYou) { // you and your cousin change places, and whatever was carried stays in the kitchen
     const p = players[0]; if (!p) return;
     if (toYou) { hand(p, mate); s.driver = p.id; seatOf(p, true); mate.p = [0, 0, -2.6]; mate.f = 1; mate.wait = 0.8; s.helpT = s.t + 1.6; say('YOU DRIVE! Cousin cooks', 3); }
-    else { hand(mate, p); s.driver = MATE; seatOf(p, false); mate.p = [...SEAT]; mate.on = ''; say('YOU COOK! Cousin drives', 3); }
+    else { const yard = land.onYard(rv.p[0], rv.p[2]); if (yard && s.fuel < 0.95) { s.stop = { i: yard.i, t: 0 }; stopped.add(yard.i); } hand(mate, p); s.driver = MATE; seatOf(p, false); mate.p = [...SEAT]; mate.on = ''; say('YOU COOK! Cousin drives', 3); }
     s.swapIn = SWAP; sound('horn');
   }
   function swap() {
@@ -164,22 +170,33 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     else if (id === 'cooler') { if (it) { s.cool[s.cool.findIndex((c) => !c)] = { t: 0, q: it.q1 }; remove(it); sound('drop', w); } else { const k = s.cool.findIndex((c) => c?.t >= 1), slab = make('slab', null, { q1: s.cool[k].q }); s.cool[k] = null; take(p, slab); } }
     else if (id === 'table') {
       if (it) { s.table = { q: it.q1, hits: 0 }; remove(it); sound('drop', w); }
-      else if (++s.table.hits >= 5) { for (let k = 0; k < 2; k++) make('box', fromRV([-1.45, 1.15, 0.25 + k * 0.55]), { q1: s.table.q }); s.table = null; p.stats.smash++; sound('ding', w); say('TWO BOXES! Pack them on the rack', 2.5); }
+      else if (++s.table.hits >= 5) { const more = s.own.includes('sprinkles'), n = more ? 3 : 2; for (let k = 0; k < n; k++) make('box', fromRV([-1.45, 1.15, 0 + k * 0.5]), { q1: s.table.q }); if (more) s.own.splice(s.own.indexOf('sprinkles'), 1); s.table = null; p.stats.smash++; sound('ding', w); say(more ? 'SPRINKLES! THREE BOXES!' : 'TWO BOXES! Pack them on the rack', 2.5); }
       else sound('smash', w);
     } else if (id === 'rack') pack(it, p);
     else if (TOOLS.includes(id)) { goHome(it); sound('click', w); }
     else if (id === 'seat') { if (mate) trade(s.driver !== p.id); else if (s.driver === p.id) { s.driver = -1; seatOf(p, false); } else { release(p); s.driver = p.id; seatOf(p, true); } }
     else if (id === 'back' || id === 'side') { s.doors[id] = 1 - s.doors[id]; doors[id].setEnabled(!s.doors[id]); sound('door', w); }
-    else if (id === 'fuse') { sound('click', w); if (!--s.fuse) { p.stats.fixes++; s.bonus += 50; say('LIGHTS ON! +$50', 2); sound('ding', w); } }
+    else if (id === 'fuse') { sound('click', w); if (!--s.fuse) { p.stats.fixes++; earn(p, 50); say(`LIGHTS ON! +$50 for ${p.name}`, 2); sound('ding', w); } }
     else if (id === 'radio') { s.radio = 1 - s.radio; sound('click', w); }
     else if (id === 'winch') { if (s.hook.on || s.hook.by !== null) { s.hook = { by: null, on: null }; rope = null; } else s.hook = { by: p.id, on: null }; sound('click', w); }
+    else if (id.startsWith('nozzle')) { if (s.hose) s.hose = null; else { const o = land.yardOf(...[0, 2].map((i) => p.p[i])), [x, z] = PUMPS[+id.slice(6)]; s.hose = { by: p.id, at: o.out(x, 1.35, z) }; } sound('click', w); }
+    else if (id.startsWith('buy_')) buy(p, id.slice(4), w);
+    else if (id === 'atm_out') { const n = Math.min(100, Math.floor(p.bank)); p.bank -= n; p.money += n; sound('cash', w); }
+    else if (id === 'atm_in') { const n = Math.min(100, Math.floor(p.money)); p.bank += n; p.money -= n; sound('cash', w); }
+    else if (id === 'clerk') { say(pick(['"Nice RV. Does it always smoke?"', '"No refunds on the chicken."', '"Blue candy? Never heard of it."', '"The police buy donuts here. Just saying."', '"Careful, the road gets worse."']), 3); sound('click', w); }
+    else if (id === 'cap') { s.bonus -= 150; s.fuel = Math.min(1, s.fuel + 0.45); sound('cash', w); if (s.trouble?.kind === 'fuel') { s.trouble = null; say('A friend brought fuel. -$150', 3); } }
     else if (id === 'wheel') { remove(it); s.trouble.step = 2; s.trouble.work = 0; sound('drop', w); say('Now tighten it with the wrench'); }
     else if (id[0] === 'i') { const o = s.items.find((i) => `i${i.id}` === id); if (o) take(p, o); }
-    else if (id[0] === 'c') { s.cash[+id.slice(1)] = null; s.bonus += 100; p.stats.boxes += 0.2; sound('cash', w); say(`${p.name} found $100!`, 1.8); }
+    else if (id[0] === 'c') { s.cash[+id.slice(1)] = null; earn(p, 100); p.stats.boxes += 0.2; sound('cash', w); say(`${p.name} found $100!`, 1.8); }
     else if (id[0] === 'p') { const o = props[+id.slice(1)]; s.hook = { by: null, on: o.i }; rope = { o, at: o.kind === 'log' ? [logEnd(o), 0, 0] : [0, 0, 0], long: Math.max(3, len(sub(hookAt(o), fromRV(WINCH)))) }; sound('click', w); say(o.kind === 'log' ? 'HOOKED! Now REVERSE!' : o.kind === 'stump' ? 'HOOKED! Now FULL GAS!' : 'HOOKED!', 3); }
   };
+  function buy(p, k, w) {
+    const g = GOODS[k]; if (!g || p.money < g.price || s.own.includes(k)) return; p.money -= g.price; sound('cash', w);
+    if (k === 'energy') p.fast = 60; else if (k === 'chicken') take(p, make('chicken')); else s.own.push(k);
+    say(`${p.name}: ${g.name.toUpperCase()}! ${g.does[0].toUpperCase()}${g.does.slice(1)}`, 3);
+  }
   s.throw = (pid, power, dir) => { const p = players.find((q) => q.id === pid); if (!p || p.stun > 0 || s.over || p.id === s.driver) return; p.act++;
-    if (p.hold !== null || s.hook.by === p.id) return release(p, power ? clamp(power, 2, 11) : 0, dir);
+    if (p.hold !== null || s.hook.by === p.id || s.hose?.by === p.id) return release(p, power ? clamp(power, 2, 11) : 0, dir);
     const e = eye(p), d = dir || dirOf(p);
     sound('swing', e);
     for (const o of players) if (o !== p) { const to = sub(add(worldOf(o), [0, 1, 0]), e), far = len(to); if (far < 2.1 && (to[0] * d[0] + to[1] * d[1] + to[2] * d[2]) / far > 0.6) { const push = add(times(d, 6), [0, 3, 0]); knock(o, o.f ? back(rv.q, push) : push, 1); } }
@@ -200,8 +217,8 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     if (d) { steer = clamp(d.inp.ix, -1, 1); const want = -clamp(d.inp.iz, -1, 1); if (want > 0) speed < -0.8 ? (brake = 1) : (gas = want); else if (want < 0) speed > 0.8 ? (brake = -want) : (gas = want * 0.6); }
     else if (s.solo) [steer, gas, brake] = autopilot(speed);
     else brake = 0.4;
-    const flat = t?.kind === 'tire', dead = t && (t.kind === 'engine' || t.kind === 'fuel'), off = Math.abs(rv.n) > ROAD + 0.8, slick = land.patches.find((o) => Math.abs(rv.s - o.s) < o.long && Math.abs(rv.n - o.n) < o.wide + 1.2), hold = { ice: 0.3, oil: 0.34, puddle: 0.55, sand: 0.8 }[biome.patch];
-    const grip = Math.min(1.15, biome.grip * (1 + 0.07 * (up.tyres || 0))) * (off ? 0.8 : slick && Math.abs(speed) > 5 ? hold : 1), top = flat ? (t.step ? 0 : 4) : off ? 12 : slick && biome.patch === 'sand' ? 11 : 21 + (up.engine || 0);
+    const flat = t?.kind === 'tire', dead = t && (t.kind === 'engine' || t.kind === 'fuel'), lot = land.onYard(rv.p[0], rv.p[2]), off = Math.abs(rv.n) > ROAD + 0.8 && !lot, chains = s.own.includes('chains'), slick = land.patches.find((o) => Math.abs(rv.s - o.s) < o.long && Math.abs(rv.n - o.n) < o.wide + 1.2), hold = { ice: 0.3, oil: 0.34, puddle: 0.55, sand: 0.8 }[biome.patch];
+    const grip = Math.min(1.15, (chains ? Math.max(0.95, biome.grip) : biome.grip) * (1 + 0.07 * (up.tyres || 0))) * (off ? 0.8 : slick && Math.abs(speed) > 5 ? (chains ? Math.max(0.85, hold) : hold) : 1), top = flat ? (t.step ? 0 : 4) : off || lot ? 12 : slick && biome.patch === 'sand' && !chains ? 11 : 21 + (up.engine || 0);
     if (slick && slick !== rv.on && Math.abs(speed) > 7) { sound(biome.patch === 'sand' ? 'drop' : 'slip', rv.p); if (d && slick !== rv.last) say({ ice: 'ICE!', oil: 'OIL!', puddle: 'WATER!', sand: 'SAND!' }[biome.patch], 1); rv.last = slick; } rv.on = slick; rv.wet = !!slick;
     if (d && !d.inp.ix && !d.inp.iz && s.t < (s.helpT || 0)) [steer, gas, brake] = autopilot(speed); // a soft hand-over in the middle of a bend
     if (dead) gas = 0;
@@ -210,9 +227,9 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     // no gas: it holds itself on a hill, and never rolls away with a dead engine
     if (!gas && (Math.abs(speed) < 2.5 || (dead && speed < 0))) brake = 1;
     if (!gas && brake > 0.9 && Math.abs(speed) < 0.5 && !rope) { const v = rvBody.linvel(); rvBody.setLinvel({ x: v.x * 0.85, y: v.y, z: v.z * 0.85 }, true); }
-    rv.steer += (steer - rv.steer) * 0.12;
+    rv.steer += (steer - rv.steer) * (Math.abs(steer) < Math.abs(rv.steer) ? 0.17 : 0.13 / (1 + Math.max(0, speed) * 0.022)); // quick back to the middle, calmer at speed
     rv.gas = gas; rv.brake = brake;
-    const angle = -rv.steer * (0.55 / (1 + Math.abs(speed) * 0.075)), force = gas * MASS * (1.9 + 0.15 * (up.engine || 0)) * (1 - 0.45 * Math.max(0, speed) / 21);
+    const angle = -rv.steer * (0.55 / (1 + Math.abs(speed) * 0.075)), force = gas * MASS * (2.35 + 0.15 * (up.engine || 0)) * (1 - 0.45 * Math.max(0, speed) / 21);
     WHEELS.forEach((_, i) => {
       const bad = flat && i === FLAT;
       if (i < 2) car.setWheelSteering(i, angle);
@@ -242,6 +259,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
       }
     }
   }
+  const stopped = new Set(); let stopGo = 0;
   const DRIVE = -1; // the nose points to -z
   function autopilot(speed) {
     const t = s.trouble, crew = players[0], out = crew && s.driver === MATE && !crew.f;
@@ -256,6 +274,17 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     for (let k = 0; k < 60; k += 5) { const c = Math.abs(land.at(here.s + k).curve), safe = Math.sqrt((3.4 * biome.grip) / Math.max(0.004, c)); want = Math.min(want, Math.sqrt(safe * safe + 2 * 2 * Math.max(0, k - 6))); }
     for (const c of cars) if (c.on && !c.hit && c.v >= 1 && c.s > here.s && c.s - here.s < 24 && Math.abs(c.n - rv.n) < 2.6 && !(c.dir > 0 && s.t < c.aside && Math.abs(c.n) > 4.6)) { if (c.dir > 0 && c.s - here.s < 18 && s.t > c.aside + 4) { c.aside = s.t + 6; sound('horn', rv.p); } if (c.dir > 0 && s.t < c.aside) n = -0.6; want = Math.min(want, c.dir > 0 ? Math.max(0, c.v + (c.s - here.s - 11) * 0.5) : 6); }
     if (Math.abs(n) < 1) for (const c of cars) if (c.on && !c.hit && c.dir < 0 && c.s > here.s && c.s - here.s < 60) n = 2.2; // not into the other lane now
+    // a fuel stop: your cousin pulls in next to the pumps
+    if (s.driver === MATE && !t) {
+      const o = s.stop ? land.stops[s.stop.i] : land.stops.find((x) => !stopped.has(x.i) && x.s - here.s < 95 && x.s - here.s > 0);
+      if (o) {
+        const gap = o.s + 1 - here.s, m = o.side * (gap > 44 ? 2.4 : LANE), a = land.beside(here.s + (gap > 44 ? 14 : 9), m), b = toRV([a.x, rv.p[1], a.z]); steer = clamp(Math.atan2(b[0], -b[2]) * 2.2, -1, 1);
+        if (gap < 1.2 || s.stop) { stuckT = 0; if (!s.stop) { s.stop = { i: o.i, t: 0 }; stopped.add(o.i); say('FUEL STOP! Fill up, and visit the shop', 5); sound('horn', rv.p); } return [steer * 0.3, 0, 1]; }
+        want = Math.min(want, gap > 44 ? 8 + (gap - 44) * 0.2 : Math.max(1.6, Math.min(7, gap * 0.42)));
+        if ((stopGo += DT) > 40) stopped.add(o.i); return [steer, speed < want ? 0.7 : 0, speed > want + 0.6 ? 0.7 : 0];
+      }
+      stopGo = 0;
+    }
     if (s.driver !== MATE) return [steer, speed < want ? 0.8 : 0, speed > want + 2 ? 0.5 : 0];
     if (t?.kind === 'tire' || t?.kind === 'engine' || t?.kind === 'fuel') return [steer, 0, 1];
     if (t?.kind === 'tree') { if (s.hook.on !== null && rope?.o.kind === 'log') { const b = land.beside(here.s - 9, 0), m = toRV([b.x, rv.p[1], b.z]); return [clamp(Math.atan2(m[0], m[2]) * 2, -1, 1), out && len(sub(worldOf(crew), rv.p)) < 4 ? 0 : -0.6, 0]; } const gap = t.s - 11 - here.s; if (gap < 1) return [steer, 0, 1]; want = Math.min(want, 2 + gap * 0.45); }
@@ -279,8 +308,35 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     rope = null; s.hook = { by: null, on: null }; flipT = 0; say(why); sound('horn');
   }
 
+  // ---------- fuel ----------
+  function fuel() {
+    for (const o of land.stops) if (rv.s > o.s + 30) stopped.add(o.i);
+    if (Math.abs(rv.speed) > 0.5) s.fuel = Math.max(0, s.fuel - (Math.abs(rv.speed) * DT * (0.75 + 0.35 * Math.abs(rv.gas))) / 1500);
+    if (s.fuel < 0.2 && !told.low) { told.low = true; say('FUEL IS LOW! Stop at the next pump', 3.5); sound('fail'); } if (s.fuel > 0.3) told.low = false;
+    if (s.fuel <= 0 && !s.trouble) { s.trouble = { kind: 'fuel', s: rv.s, i: -1, step: 0, work: 0, spin: 0 }; trouble0 = s.t; say('OUT OF FUEL!', 4); sound('fail', rv.p); }
+    for (const p of players) p.fast = Math.max(0, p.fast - DT);
+    const h = s.hose, p = h && who(h.by); if (h && !p) s.hose = null;
+    if (p) {
+      if (p.id === s.driver || len(sub(worldOf(p), h.at)) > 17) { s.hose = null; say('The hose snapped back', 2); sound('swing', h.at); }
+      else if (p.on === 'cap' && s.fuel < 1 && Math.abs(rv.speed) < 1.2 && near(p, { f: 1, c: SPOT.cap, r: 0.45 })) {
+        const n = Math.min(1 - s.fuel, DT * 0.13); s.fuel += n; earn(p, -n * 100); if (Math.random() < 0.1) sound('pour', fromRV(SPOT.cap));
+        if (s.trouble?.kind === 'fuel' && s.fuel > 0.12) { s.trouble = null; say('It runs again!', 2.5); }
+        if (s.fuel >= 0.999) { s.fuel = 1; s.can = 1; p.stats.fixes++; say('TANK FULL! Fuel can filled too', 3); sound('ding'); }
+      }
+    }
+    if (s.stop) { // your cousin waits, but not forever
+      const c = s.stop, crew = players[0], home = !crew || (crew.f && !s.hose); c.t += DT; if (!home) c.out = true;
+      if (c.t > 26 && !c.warn && s.fuel < 0.9 && !s.hose) { c.warn = true; s.fuel = 1; s.can = 1; s.bonus -= 80; say('Cousin filled the tank. Team paid $80', 3); sound('ding'); }
+      if (home && s.fuel > 0.9 && c.t > (c.out ? 4 : 30)) c.go = (c.go || 0) + DT; else c.go = 0;
+      if (c.go > 2.5 || (home && c.t > 45)) { s.stop = null; say('Back on the road!', 2.5); sound('horn', rv.p); }
+      else if (!home && c.t > 60 && c.t % 9 < DT) sound('horn', rv.p);
+    }
+  }
+
   // ---------- breakdowns ----------
+  let pour = 0;
   function troubles() {
+    if (!s.trouble && s.can && players.some((p) => p.on === 'cap' && held(p)?.kind === 'gas' && near(p, { f: 1, c: SPOT.cap, r: 0.45 }))) { if ((pour += DT / 3) >= 1) { pour = 0; s.can = 0; s.fuel = Math.min(1, s.fuel + 0.35); say('+35% fuel. The can is empty now', 2.5); sound('ding'); } }
     if (!s.trouble) {
       const i = land.troubles.findIndex((t, k) => !done.has(k) && rv.s > t.s - (t.kind === 'tree' ? 75 : 0));
       if (i < 0) return;
@@ -295,7 +351,8 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     const fixed = (text) => { done.add(t.i); for (const p of players) if (p.on) p.stats.fixes++; s.trouble = null; say(text, 3); sound('ding'); if (s.t - trouble0 < 45) s.bonus += 50; };
     if (t.kind === 'tire' && (t.step === 0 || t.step === 2)) { const n = busy('wheel').length; if (n) { t.work += DT * n / 2.4; if (Math.random() < 0.08) sound('ratchet', fromRV(SPOT.wheel)); } if (t.work >= 1) { if (t.step === 0) { t.step = 1; t.work = 0; const o = make('flat', fromRV([-2.6, -0.3, 3])); o.body.applyImpulse(V(turn(rv.q, [-30, 25, 10])), true); say('Now put the spare tyre on'); sound('drop', rv.p); } else fixed('TYRE FIXED! GO GO GO!'); } }
     if (t.kind === 'engine') { if (busy('hood').length) { t.work += DT / 3; if (Math.random() < 0.12) sound('pour', fromRV(SPOT.hood)); } if (t.work >= 1) fixed('ENGINE COOLED! GO!'); }
-    if (t.kind === 'fuel') { if (busy('cap').length) { t.work += DT / 3; if (Math.random() < 0.12) sound('pour', fromRV(SPOT.cap)); } if (t.work >= 1) fixed('TANK FULL! GO!'); }
+    if (t.kind === 'fuel') { if (busy('cap').length) { t.work += DT / 3; if (Math.random() < 0.12) sound('pour', fromRV(SPOT.cap)); } if (t.work >= 1) { s.can = 0; s.fuel = Math.min(1, s.fuel + 0.35); fixed('FUEL IS IN! Fill up at the next pump'); } }
+    if (!s.trouble) return;
     if (t.kind === 'mud') {
       const n = busy('push').length, towed = rope?.o.kind === 'stump';
       if (t.spin) t.work += DT * (n * 0.13 + (towed ? 0.22 : 0)); else t.work += DT * n * 0.03;
@@ -319,7 +376,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   function traffic() {
     for (const o of cars) {
       if (!o.on) {
-        if (o.body.isEnabled() || s.trouble || (o.back -= DT) > 0) continue;
+        if (o.body.isEnabled() || s.trouble || s.stop || (o.back -= DT) > 0) continue;
         o.dir = Math.random() < 0.62 ? -1 : 1; o.s = rv.s + rand(135, 175); o.v0 = o.dir < 0 ? rand(8, 12) : rand(6.5, 9); o.v = o.v0; o.lane = o.dir < 0 ? -2.9 : 2.9; o.n = o.lane; o.near = 99; o.aside = 0;
         if (o.s > land.length - 70 || cars.some((c) => c !== o && c.on && Math.abs(c.s - o.s) < 22) || land.troubles.some((t, k) => !done.has(k) && Math.abs(t.s - o.s) < 90)) { o.back = 2; continue; }
         const p = land.beside(o.s, o.n); o.on = true; o.off = false; o.h = p.h; o.body.setEnabled(true); o.body.setGravityScale(0, true); o.p = o.p0 = [p.x, p.y + 0.75, p.z]; o.q = o.q0 = yawQ(-p.h + (o.dir < 0 ? Math.PI : 0)); o.body.setTranslation(V(o.p), true); o.body.setRotation(Q(o.q), true); o.want = null; o.fresh = true;
@@ -329,7 +386,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
       const now = arr(o.body.translation());
       if (o.want && len(sub(now, o.want)) > 0.16) { // somebody hit it
         o.hit = true; o.hitT = 0; o.body.setGravityScale(1, true); sound('bang', now);
-        if (len(sub(now, rv.p)) < 9) { s.bonus -= 50; say('YOU HIT A CAR! -$50', 2.2); const a = sub(now, rv.p), n = Math.hypot(a[0], a[2]) || 1; o.body.applyImpulse(V([(a[0] / n) * 1800, 2600, (a[2] / n) * 1800]), true); o.body.applyTorqueImpulse(V([rand(-700, 700), rand(-900, 900), rand(-700, 700)]), true); sound('horn', now); }
+        if (len(sub(now, rv.p)) < 9) { earn(atWheel(), -50); say('YOU HIT A CAR! -$50', 2.2); const a = sub(now, rv.p), n = Math.hypot(a[0], a[2]) || 1; o.body.applyImpulse(V([(a[0] / n) * 1800, 2600, (a[2] / n) * 1800]), true); o.body.applyTorqueImpulse(V([rand(-700, 700), rand(-900, 900), rand(-700, 700)]), true); sound('horn', now); }
         continue;
       }
       if (d < -60 || d > 260 || o.s > land.length - 45 || o.s < 5) { carOff(o); continue; }
@@ -345,14 +402,14 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
       const p = land.beside(o.s, o.n), at = land.at(o.s), goalP = [p.x, at.y + 0.75, p.z], pitch = Math.atan(at.slope) * o.dir;
       o.body.setLinvel(V(times(sub(goalP, now), 1 / DT)), true); o.body.setAngvel({ x: 0, y: 0, z: 0 }, true); o.body.setRotation(Q(mul(yawQ(-p.h + (o.dir < 0 ? Math.PI : 0)), [Math.sin(pitch / 2), 0, 0, Math.cos(pitch / 2)])), true); o.want = goalP;
       // so close, and still not touched
-      if (o.dir < 0 && Math.abs(d) < 5) o.near = Math.min(o.near, Math.abs(o.n - rv.n)); else if (d < -6 && o.near < 3.7 && !o.paid) { o.paid = true; if (rv.speed > 8 && players.some((q) => q.id === s.driver)) { s.bonus += 25; s.driveCash += 25; say('CLOSE ONE! +$25', 1.3); sound('coin', rv.p); } }
+      if (o.dir < 0 && Math.abs(d) < 5) o.near = Math.min(o.near, Math.abs(o.n - rv.n)); else if (d < -6 && o.near < 3.7 && !o.paid) { o.paid = true; if (rv.speed > 8 && players.some((q) => q.id === s.driver)) { earn(atWheel(), 25); s.driveCash += 25; say('CLOSE ONE! +$25', 1.3); sound('coin', rv.p); } }
       if (d > 20) o.paid = false;
     }
   }
   const slid = new Set(), got = new Set();
   function onTheRoad() {
     // coins lie on the best line; anybody at the wheel can pick them up
-    for (let i = 0; i < land.coins.length; i++) { const c = land.coins[i]; if (got.has(i) || Math.abs(c.s - rv.s) > 8) continue; const l = toRV([c.x, c.y, c.z]); if (Math.abs(l[0]) < 2.3 && l[2] > -7.6 && l[2] < 5 && Math.abs(l[1]) < 3) { got.add(i); s.got.push(i); s.coins++; s.bonus += 10; s.driveCash += 10; sound('coin', [c.x, c.y, c.z]); } }
+    for (let i = 0; i < land.coins.length; i++) { const c = land.coins[i]; if (got.has(i) || Math.abs(c.s - rv.s) > 8) continue; const l = toRV([c.x, c.y, c.z]); if (Math.abs(l[0]) < 2.3 && l[2] > -7.6 && l[2] < 5 && Math.abs(l[1]) < 3) { got.add(i); s.got.push(i); s.coins++; earn(atWheel(), 10); s.driveCash += 10; sound('coin', [c.x, c.y, c.z]); } }
     land.slides.forEach((o, i) => {
       if (slid.has(i) || rv.s < o.s - 62 || rv.s > o.s) return; slid.add(i); say('ROCKSLIDE! BRAKE!', 3); sound('rocks', rv.p);
       for (let k = 0; k < 4; k++) { const from = land.beside(o.s + k * 6 - 4, o.side * (13 + k)), to = land.beside(o.s + k * 6 - 4, o.side * (k % 2 ? 3 : -2.5)), y = land.ground(from.x, from.z); const v = [to.x - from.x, 0, to.z - from.z], n = Math.hypot(v[0], v[2]); prop('boulder', [from.x, Math.max(y, to.y) + 5 + k * 1.5, from.z], [0, 0, 0, 1], [(v[0] / n) * 7, 1, (v[2] / n) * 7]).body.wakeUp(); }
@@ -361,8 +418,8 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     if (s.chase) {
       const c = s.chase; c.left -= DT; if (rv.speed > c.speed) c.safe += DT;
       if (s.trouble) s.chase = null;
-      else if (c.safe >= c.need) { s.chase = null; s.bonus += 200; s.driveCash += 200; say('YOU LOST THEM! +$200', 3); sound('cash'); }
-      else if (c.left <= 0) { s.chase = null; s.bonus -= 150; say('BUSTED! -$150', 3); sound('fail'); }
+      else if (c.safe >= c.need) { s.chase = null; earn(atWheel(), 200); s.driveCash += 200; say('YOU LOST THEM! +$200', 3); sound('cash'); }
+      else if (c.left <= 0) { s.chase = null; earn(atWheel(), -150); say('BUSTED! -$150', 3); sound('fail'); }
     }
     if (s.rush && (s.rush.left -= DT) <= 0) { s.rush = null; say('Rush order missed', 2.5); sound('fail'); }
   }
@@ -387,15 +444,17 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   }
 
   // ---------- surprises ----------
+  const donuts = () => { const i = s.own.indexOf('donuts'); if (i < 0) return false; s.own.splice(i, 1); say('POLICE! ...they took the donuts and left', 3.5); sound('siren'); return true; };
   function surprises() {
+    if (s.stop || s.hose || players.some((p) => !p.f)) eventIn = Math.max(eventIn, 5);
     if ((eventIn -= DT) < 0 && !s.trouble && rv.s < land.length - 120) {
       const human = players.some((p) => p.id === s.driver), cook = !s.solo || !human, calm = !land.troubles.some((t, k) => !done.has(k) && t.s - rv.s > 0 && t.s - rv.s < 260);
       const list = ['rush', ...(human && calm ? ['chase', 'chase'] : []), ...(cook ? ['cops', 'vent', 'fuse'] : [])].filter((x) => x !== lastEvent && !(x === 'rush' && s.rush));
       const e = pick(list) || 'rush'; lastEvent = e; eventIn = rand(24, 36);
       if (e === 'rush' && !s.rush) { s.rush = { need: s.rack.length + 2, left: 75, pay: 400 }; say('PHONE: RUSH ORDER! 2 more boxes in 75 seconds', 4.5); sound('phone'); }
-      if (e === 'chase') { s.chase = { speed: 8.5 * Math.min(1, 0.4 + biome.grip * 0.65), safe: 0, need: 13, left: 26 }; say('POLICE BEHIND YOU! KEEP YOUR SPEED UP!', 4); sound('siren'); }
+      if (e === 'chase' && !donuts()) { s.chase = { speed: 8.5 * Math.min(1, 0.4 + biome.grip * 0.65), safe: 0, need: 13, left: 26 }; say('POLICE BEHIND YOU! KEEP YOUR SPEED UP!', 4); sound('siren'); }
       if (e === 'fuse') { s.fuse = 4; say('POWER CUT! Reset the fuses at the back', 4); sound('fail'); }
-      if (e === 'cops') { s.cops = 9; caught = false; say('POLICE! Get ready to freeze...', 3); sound('siren'); }
+      if (e === 'cops' && !donuts()) { s.cops = 9; caught = false; say('POLICE! Get ready to freeze...', 3); sound('siren'); }
       if (e === 'vent') { s.vent = 0.001; say('SMOKE! Something blocks the vent on the ROOF!', 4); sound('fail'); }
     }
     if (s.cops > 0) {
@@ -406,7 +465,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     }
     if (s.vent) {
       s.smoke = Math.min(1, s.smoke + DT / 14);
-      for (const p of players) if (p.on === 'vent' && len(sub(toRV(eye(p)), SPOT.vent)) < 3.4 && (s.vent += DT / 1.6) >= 1) { s.vent = 0; p.stats.fixes++; say(`${p.name} cleared the vent!`, 2.5); sound('ding'); }
+      for (const p of players) if (p.on === 'vent' && len(sub(toRV(eye(p)), SPOT.vent)) < 3.4 && (s.vent += DT / 1.6) >= 1) { s.vent = 0; p.stats.fixes++; earn(p, 50); say(`${p.name} cleared the vent! +$50`, 2.5); sound('ding'); }
     } else s.smoke = Math.max(0, s.smoke - DT / 4);
   }
 
@@ -416,7 +475,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     const goal = s.fuse ? 40 : [20, 78, 116 + Math.sin(driftT * 0.35) * 14, 185][pot.heat]; // no power, no heat
     pot.temp += (goal - pot.temp) * DT * (goal > pot.temp ? 0.13 : 0.2);
     if (full && !pot.done && !pot.fire) {
-      if (pot.temp > 95) pot.cook += DT * (clamp((pot.temp - 90) / 30, 0, 1.3) / 13) * (1 + 0.15 * (up.burner || 0));
+      if (pot.temp > 95) pot.cook += DT * (clamp((pot.temp - 90) / 30, 0, 1.3) / 13) * (1 + 0.15 * (up.burner || 0)) * (s.own.includes('disco') ? 1.15 : 1);
       if (pot.temp > 135) pot.q = Math.max(0.3, pot.q - DT * 0.05);
       if (pot.cook >= 1) { pot.done = 1; say('BATCH READY! Pour it into a tray', 3); sound('ding', fromRV(SPOT.pot)); }
     }
@@ -462,7 +521,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     }
   }
 
-  const strip = (p) => ({ id: p.id, name: p.name, look: p.look, f: p.f, p: p.p, yaw: p.yaw, pitch: p.pitch, move: p.move, air: p.air, stun: p.stun, act: p.act, on: p.on, hold: p.hold, knock: p.knock, tele: p.tele || 0 });
+  const strip = (p) => ({ money: Math.floor(p.money), bank: Math.floor(p.bank), fast: p.fast, id: p.id, name: p.name, look: p.look, f: p.f, p: p.p, yaw: p.yaw, pitch: p.pitch, move: p.move, air: p.air, stun: p.stun, act: p.act, on: p.on, hold: p.hold, knock: p.knock, tele: p.tele || 0 });
   const viewOf = (p) => p;
   const view = () => ({ ...s, props: props.filter((o) => o.body && !o.off && !isCar(o) && len(sub(o.p, rv.p)) < 45).map(outProp) });
   const outProp = (o) => ({ i: o.i, kind: o.kind, p: o.p, q: o.q, end: o.kind === 'log' ? hookAt(o) : undefined });
@@ -488,7 +547,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     const q = land.nearest(rv.p[0], rv.p[2]); rv.s = q.s; rv.n = q.n; s.progress = clamp(q.s / land.length, 0, 1);
     if (turn(rv.q, [0, 1, 0])[1] < 0.35) { if ((flipT += DT) > 2.5) upright('Back on its wheels!'); } else flipT = 0;
     if (q.d > 95 || rv.p[1] < land.ground(rv.p[0], rv.p[2]) - 4) upright('Back to the road!');
-    bodies(); kitchen(); troubles(); surprises();
+    bodies(); kitchen(); if (people[0].name) fuel(); troubles(); surprises();
     if (rv.s >= land.length || s.left <= -OVERTIME) finish();
   };
   function finish() {
@@ -497,7 +556,9 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     const boxes = Math.round((n * 500 * q * cut) / 10) * 10, extra = won ? 300 + (s.trip - 1) * 50 : 0, fast = won ? Math.max(0, Math.round((s.left * 3) / 10) * 10) : 0, money = Math.max(0, boxes + extra + fast + Math.round(s.bonus));
     const best = (k) => players.reduce((a, b) => (b.stats[k] > a.stats[k] ? b : a), players[0]), awards = [];
     if (players.length) { for (const [k, text] of [['boxes', 'Best packer'], ['fixes', 'Top mechanic'], ['bonk', 'Most knocked over'], ['fell', 'Left behind most']]) { const b = best(k); if (b?.stats[k] > 0) awards.push(`${text}: ${b.name}`); } }
-    s.over = { won, late, gone, boxes: n, goal: s.goal, trip: s.trip, purity: Math.round(q * 100), money, bill: [[`${n} boxes${cut < 1 ? ` (late: ${Math.round(cut * 100)}%)` : ''}`, boxes], ['Order complete', extra], ['Time left', fast], ['Tips, coins, fines', Math.round(s.bonus)]].filter((l) => l[1]), stars: !n ? 0 : !won ? 1 : late ? 2 : q > 0.9 && s.left > 45 ? 3 : 2, awards };
+    // the delivery is split between everybody in the RV; what is in your pocket stays yours
+    const share = players.length ? Math.floor(money / players.length) : 0, split = players.map((p) => ({ id: p.id, name: p.name, share, pocket: Math.floor(p.money), made: Math.floor(p.money - p.start), bank: Math.floor(p.bank + share) }));
+    s.over = { split, share, won, late, gone, boxes: n, goal: s.goal, trip: s.trip, purity: Math.round(q * 100), money, bill: [[`${n} boxes${cut < 1 ? ` (late: ${Math.round(cut * 100)}%)` : ''}`, boxes], ['Order complete', extra], ['Time left', fast], ['Team tips and costs', Math.round(s.bonus)]].filter((l) => l[1]), stars: !n ? 0 : !won ? 1 : late ? 2 : q > 0.9 && s.left > 45 ? 3 : 2, awards };
   }
 
   // k: how far we are between the last two steps (0..1), so that pictures move smoothly
@@ -508,7 +569,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
       if (it.body) { const p = lerp3(it.p0, it.wp, k), q = blendQ(it.q0, it.wq, k), [lp, lq] = local(p, q); if (inside(...lp) || upon(...lp)) { o.p = lp; o.q = lq; } else { o.f = 0; o.p = p; o.q = q; } it.f = o.f; it.p = o.p; }
       return o;
     });
-    return { type: 'state', t: s.t - DT * (1 - k), seed, biome: s.biome, left: s.left, solo: s.solo, goal: s.goal, msg: s.msgT > 0 ? s.msg : '', driver: s.driver, swapIn: s.swapIn, over: s.over, pot: s.pot, cool: s.cool, table: s.table, rack: s.rack, doors: s.doors, radio: s.radio, vent: s.vent, smoke: s.smoke, cops: s.cops, trouble: s.trouble, hook: s.hook, bonus: s.bonus, trip: s.trip, rush: s.rush, chase: s.chase, fuse: s.fuse, got: s.got, cash: s.cash, progress: s.progress,
+    return { type: 'state', t: s.t - DT * (1 - k), seed, biome: s.biome, left: s.left, solo: s.solo, goal: s.goal, msg: s.msgT > 0 ? s.msg : '', driver: s.driver, swapIn: s.swapIn, over: s.over, pot: s.pot, cool: s.cool, table: s.table, rack: s.rack, doors: s.doors, radio: s.radio, vent: s.vent, smoke: s.smoke, cops: s.cops, trouble: s.trouble, hook: s.hook, hose: s.hose, fuel: s.fuel, can: s.can, own: s.own, stop: s.stop, bonus: s.bonus, trip: s.trip, rush: s.rush, chase: s.chase, fuse: s.fuse, got: s.got, cash: s.cash, progress: s.progress,
       rv: { ...rv, ...pose }, items, players: everyone().map(strip), props: props.filter((o) => o.body && !o.off && (all || o.awake > 0)).map((o) => ({ i: o.i, kind: o.kind, p: lerp3(o.p0, o.p, k), q: blendQ(o.q0, o.q, k), end: o.kind === 'log' ? hookAt(o) : undefined })), gone: props.filter((o) => !o.body || o.off).map((o) => o.i) };
   };
   // what a player says about themselves
@@ -520,7 +581,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     if ((m.tele | 0) !== (p.tele || 0)) return; // still where they were before being put somewhere else
     p.f = m.f ? 1 : 0; p.p = [0, 1, 2].map((i) => n(m.p[i], 1e5)); p.yaw = n(m.yaw, 1e4); p.pitch = n(m.pitch, 1.6); p.air = m.air ? 1 : 0;
   };
-  s.leave = (id) => { const i = players.findIndex((p) => p.id === id); if (i < 0) return; release(players[i]); world.removeRigidBody(players[i].body); players.splice(i, 1); if (s.driver === id) { s.driver = -1; swap(); } };
+  s.leave = (id) => { const i = players.findIndex((p) => p.id === id); if (i < 0) return; if (s.hose?.by === id) s.hose = null; release(players[i]); world.removeRigidBody(players[i].body); players.splice(i, 1); if (s.driver === id) { s.driver = -1; swap(); } };
   s.free = () => { car.free?.(); world.free(); };
   s.land = land; s.lib = { toRV, fromRV, worldOf, rvBody, props, upright, swap, make, knock, cars, mate };
   if (!s.solo) swap(); else say(`${biome.name}. You cook first, then you drive!`, 5);

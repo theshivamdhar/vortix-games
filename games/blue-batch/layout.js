@@ -1,8 +1,10 @@
 // Where everything is in the RV, in metres from the middle of its floor: x right, y up, z back (the nose is -z).
 // The same numbers are used for walking, for the physics and for the drawing.
+import { GOODS, PUMPS, ATM, CLERK } from './world.js';
 export const HX = 1.9, FRONT = -5.7, BACK = 5, TALL = 2.5, ROOF = 2.62, GROUND = -1.2;
 const b = (x0, x1, y0, y1, z0, z1, tag) => ({ x0, x1, y0, y1, z0, z1, tag });
 export const SOLIDS = [
+  b(-2.05, 2.05, ROOF, 3.28, -6.85, -3.5, 'cap'), b(-1.1, 0, ROOF, 3, -2.4, -1, 'ac'), b(-1.45, 0.1, ROOF, 3.05, 2.9, 4.65, 'bags'),
   b(-2.05, 2.05, -0.3, 0, -5.8, 5.12, 'floor'), b(-2.05, 2.05, TALL, ROOF, -5, 5.12, 'roof'),
   b(-2.05, -1.9, 0, TALL, -5.8, 5.12, 'wall'), b(1.9, 2.05, 0, TALL, -5.8, -3.55, 'wall'), b(1.9, 2.05, 0, TALL, -2.45, 5.12, 'wall'), b(1.9, 2.05, 2.1, TALL, -3.55, -2.45, 'wall'),
   b(-1.9, -0.65, 0, TALL, 5, 5.12, 'wall'), b(0.65, 1.9, 0, TALL, 5, 5.12, 'wall'), b(-0.65, 0.65, 2.1, TALL, 5, 5.12, 'wall'),
@@ -20,14 +22,14 @@ export const SEAT = [-1, 0.42, -4.12], WINCH = [0, -0.3, -7.25];
 export const HOME = { wrench: [-1.8, 1.45, 1.85], ext: [-1.72, 1.05, 2.4], saw: [-1.72, 1.4, 2.95], tire: [-1.31, 0.32, 4], water: [1.6, 0.3, 3.45], gas: [1.6, 0.3, 4.15] };
 export const SPOT = { sugar: [-1.55, 1, -2.65], syrup: [-1.55, 1, -1.9], dye: [-1.55, 1, -1.15], pot: [1.55, 1.2, -1.6], knob: [1.2, 0.72, -1.02], cooler: [1.5, 1.05, 0.1], table: [-1.5, 1, 0.5], rack: [1.6, 1.1, 2.1], seat: [-1, 0.95, -4.1], back: [0, 1.2, 5.06], side: [1.97, 1.2, -3], radio: [0.1, 1.08, -5.3], vent: [0.5, 2.85, 0.6], wheel: [-2.02, -0.65, 3], hood: [0, 0.95, -6.6], cap: [-2.05, 0.35, 1.2], winch: WINCH, push: [0, 0.4, 5.2], fuse: [1.86, 1.45, 3.22] };
 export const FOOD = ['sugar', 'syrup', 'dye'], TOOLS = Object.keys(HOME);
-export const NAMES = { sugar: 'Sugar', syrup: 'Syrup', dye: 'Blue dye', tray: 'Hot tray', slab: 'Candy slab', box: 'Candy box', wrench: 'Wrench', ext: 'Extinguisher', saw: 'Chainsaw', tire: 'Spare tyre', water: 'Water can', gas: 'Fuel can', flat: 'Flat tyre', hook: 'Winch hook' };
+export const NAMES = { sugar: 'Sugar', syrup: 'Syrup', dye: 'Blue dye', tray: 'Hot tray', slab: 'Candy slab', box: 'Candy box', wrench: 'Wrench', ext: 'Extinguisher', saw: 'Chainsaw', tire: 'Spare tyre', water: 'Water can', gas: 'Fuel can', flat: 'Flat tyre', hook: 'Winch hook', nozzle: 'Fuel nozzle', chicken: 'Rubber chicken' };
 export const inside = (x, y, z) => x > -2.05 && x < 2.05 && y > -0.35 && y < TALL && z > -5.8 && z < 5.12;
 export const upon = (x, y, z) => x > -2.1 && x < 2.1 && y > TALL && y < 4.6 && z > -5.1 && z < 5.2;
 
 // Everything a player could use right now, with the words for it. The owner of the room checks with the same list.
 // S = the state of the trip, me = the player in it. hold: keep the button down.
 export function targets(S, me) {
-  const list = [], hold = S.items.find((i) => i.by === me.id), kind = hold?.kind || (S.hook.by === me.id ? 'hook' : ''), t = S.trouble, still = Math.abs(S.rv.speed) < 1.2;
+  const list = [], hold = S.items.find((i) => i.by === me.id), kind = hold?.kind || (S.hook.by === me.id ? 'hook' : S.hose?.by === me.id ? 'nozzle' : ''), t = S.trouble, still = Math.abs(S.rv.speed) < 1.2;
   const add = (id, text, r = 0.3, more) => list.push({ id, c: SPOT[id] || HOME[id], r, f: 1, text, ...more });
   const pot = S.pot;
   if (!kind) for (const f of FOOD) add(f, `Take ${NAMES[f].toLowerCase()}`, 0.27);
@@ -60,12 +62,26 @@ export function targets(S, me) {
     else add('wheel', kind === 'wrench' ? 'Tighten the tyre' : 'Bring the wrench again', 0.6, { hold: kind === 'wrench', info: kind !== 'wrench' });
   }
   if (t?.kind === 'engine') add('hood', kind === 'water' ? 'Pour in the water' : 'Overheated: bring the water can', 0.75, { hold: kind === 'water', info: kind !== 'water' });
-  if (t?.kind === 'fuel') add('cap', kind === 'gas' ? 'Fill the tank' : 'Empty tank: bring the fuel can', 0.35, { hold: kind === 'gas', info: kind !== 'gas' });
+  const pct = Math.round(S.fuel * 100);
+  if (kind === 'nozzle') add('cap', !still ? 'Stop the RV first' : S.fuel >= 0.995 ? 'The tank is full' : `Fill the tank · ${pct}% · $1 each`, 0.45, { hold: still && S.fuel < 0.995, info: !still || S.fuel >= 0.995 });
+  else if (kind === 'gas' && S.can && S.fuel < 0.9) add('cap', 'Pour in the fuel can', 0.4, { hold: true });
+  else if (t?.kind === 'fuel') add('cap', S.can ? 'Empty tank: bring the fuel can' : kind ? 'Empty your hands first' : 'Call for fuel (team pays $150)', 0.45, { info: S.can || !!kind });
   if (t?.kind === 'mud' && !kind) add('push', 'PUSH!', 0.9, { hold: true });
   for (const i of S.items) if (i.by === null && !kind) list.push({ id: `i${i.id}`, c: i.p, r: i.kind === 'tire' ? 0.4 : 0.26, f: i.f, text: `Take ${NAMES[i.kind].toLowerCase()}` });
   for (const p of S.props) {
     if (kind === 'hook') list.push({ id: `p${p.i}`, c: p.kind === 'log' ? p.end : p.p, r: 0.9, f: 0, text: `Hook the ${p.kind}` });
     else if (p.kind === 'log') list.push({ id: `p${p.i}`, c: p.p, r: 1.5, f: 0, text: kind === 'saw' ? 'Cut the log' : 'Bring the chainsaw, or use the winch', hold: kind === 'saw', info: kind !== 'saw' });
+  }
+  // the fuel stop: pumps, and everything in the shop
+  const shop = !me.f && me.p && S.land?.yardOf(me.p[0], me.p[2]);
+  if (shop) {
+    const put = (id, at, text, r, more) => list.push({ id, c: shop.out(...at), r, f: 0, text, ...more });
+    PUMPS.forEach(([x, z], i) => { if (kind === 'nozzle') put(`nozzle${i}`, [x, 1.2, z], 'Hang up the nozzle', 0.6); else if (!S.hose) put(`nozzle${i}`, [x, 1.2, z], kind ? 'Empty your hands first' : 'Take the fuel nozzle', 0.6, { info: !!kind }); });
+    const money = me.money || 0;
+    for (const [k, g] of Object.entries(GOODS)) { const has = S.own?.includes(k); put(`buy_${k}`, g.at, has ? `${g.name}: you have it` : kind && k === 'chicken' ? 'Empty your hands first' : money < g.price ? `${g.name} $${g.price}: you only have $${Math.floor(money)}` : `Buy ${g.name.toLowerCase()} $${g.price}: ${g.does}`, 0.34, { info: has || money < g.price || (!!kind && k === 'chicken') }); }
+    put('atm_out', [ATM[0], 1.5, ATM[2]], me.bank >= 1 ? `Take $${Math.min(100, Math.floor(me.bank))} from your account ($${Math.floor(me.bank).toLocaleString('en')})` : 'Your account is empty', 0.2, { info: !(me.bank >= 1) });
+    put('atm_in', [ATM[0], 1.0, ATM[2]], money >= 1 ? `Put $${Math.min(100, Math.floor(money))} into your account` : 'Your pocket is empty', 0.2, { info: !(money >= 1) });
+    put('clerk', [CLERK[0], 1.4, CLERK[2]], 'Say hello', 0.5);
   }
   S.cash.forEach((c, i) => c && list.push({ id: `c${i}`, c, r: 0.45, f: 0, text: 'Grab the cash' }));
   return list;

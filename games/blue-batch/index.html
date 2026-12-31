@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Blue Batch: first-person co-op RV cooking chaos</title>
-<meta name="description" content="Cook blue candy in a moving RV with up to four friends, in first person. Take turns at the wheel on mountain roads, fix tyres, pull logs, outrun the police. Free in your browser.">
+<meta name="description" content="Cook blue candy in a moving RV with up to four friends, in first person. Take turns at the wheel, stop for fuel and snacks, fix tyres, outrun the police, split the money. Free in your browser.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,6 +13,7 @@
 <div id="hud" hidden>
   <div id="top"><div class="chip box"><span>BOXES</span><b id="boxes"></b></div><div id="track"><i id="done"></i><em id="dot"></em><span>BUYER</span></div><div class="chip"><span id="clockName">TIME</span><b id="clock"></b></div></div>
   <div id="sub"><b id="role"></b><i id="swap"></i></div>
+  <div id="wallet"><div class="chip" id="pocketChip"><span>POCKET</span><b id="pocket"></b></div><div class="chip" id="fuel"><span>FUEL <em id="fuelT"></em></span><i><u id="fuelB"></u></i></div><b id="own"></b><b id="fast"></b></div>
   <div id="tips"></div>
   <div id="turn" hidden><b id="turnA"></b><span id="turnB"></span></div>
   <div id="job" hidden><span id="jobT"></span><i id="jobB"></i></div>
@@ -38,7 +39,7 @@
 <div id="stage"></div>
 <div id="lobby" class="panel" hidden><p>Tell your friends this code</p><h2 id="roomCode"></h2><ul id="players"></ul><button class="main" id="start">Start the trip</button><p id="wait">Waiting for the owner to start…</p></div>
 <div id="pause" class="panel" hidden><h2>PAUSED</h2><label>Mouse speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Volume <input id="volume" type="range" min="0" max="1" step="0.05"></label><button class="main" id="resume">Back to the game</button><button class="main alt" id="quit">Leave the trip</button></div>
-<div id="end" class="panel" hidden><h2 id="endTitle"></h2><div id="stars"></div><div id="money"></div><p id="endText"></p><ul id="bill"></ul><ul id="awards"></ul><div class="garage"></div><p id="best"></p><button class="main" id="again">New road, new trip</button><button class="main alt" id="toMenu">Menu</button><p id="endWait">Waiting for the owner…</p></div>
+<div id="end" class="panel" hidden><h2 id="endTitle"></h2><div id="stars"></div><div id="money"></div><p id="endText"></p><ul id="bill"></ul><h3 id="splitName"></h3><ul id="split"></ul><p id="account"></p><ul id="awards"></ul><div class="garage"></div><p id="best"></p><button class="main" id="again">New road, new trip</button><button class="main alt" id="toMenu">Menu</button><p id="endWait">Waiting for the owner…</p></div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
 <script type="module" src="game.js"></script>
 </body>

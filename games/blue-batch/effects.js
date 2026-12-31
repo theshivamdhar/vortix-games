@@ -17,9 +17,9 @@ export function makeEffects(scene, max = 900) {
     geo.setDrawRange(0, n); for (const k of ['position', 'tint', 'size']) geo.attributes[k].needsUpdate = true;
   } };
 }
-export function makeRope(scene) {
-  const N = 18, m = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.022, 0.022, 1, 6), mat(0x5f666e, STEEL), N), d = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), a = new THREE.Vector3(), b = new THREE.Vector3(), v = new THREE.Vector3();
+export function makeRope(scene, color = 0x5f666e, metal = STEEL, wide = 0.022) {
+  const N = 18, m = new THREE.InstancedMesh(new THREE.CylinderGeometry(wide, wide, 1, 7), mat(color, metal), N), d = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), a = new THREE.Vector3(), b = new THREE.Vector3(), v = new THREE.Vector3();
   m.frustumCulled = false; m.castShadow = true; m.visible = false; scene.add(m);
   const hook = new THREE.Group(); add(new THREE.TorusGeometry(0.08, 0.022, 8, 16, 4.6), mat(0xf2b705, STEEL), 0, -0.05, 0, hook); hook.visible = false; scene.add(hook);
-  return { set(from, to, sag = 0.5) { m.visible = hook.visible = !!from; if (!from) return; const at = (t, o) => { o.lerpVectors(from, to, t); o.y -= Math.sin(t * Math.PI) * sag; return o; }; for (let i = 0; i < N; i++) { at(i / N, a); at((i + 1) / N, b); v.subVectors(b, a); d.position.addVectors(a, b).multiplyScalar(0.5); d.scale.set(1, v.length(), 1); d.quaternion.setFromUnitVectors(up, v.normalize()); d.updateMatrix(); m.setMatrixAt(i, d.matrix); } m.instanceMatrix.needsUpdate = true; hook.position.copy(to); } };
+  return { set(from, to, sag = 0.5) { m.visible = !!from; hook.visible = !!from && metal === STEEL; if (!from) return; const at = (t, o) => { o.lerpVectors(from, to, t); o.y -= Math.sin(t * Math.PI) * sag; return o; }; for (let i = 0; i < N; i++) { at(i / N, a); at((i + 1) / N, b); v.subVectors(b, a); d.position.addVectors(a, b).multiplyScalar(0.5); d.scale.set(1, v.length(), 1); d.quaternion.setFromUnitVectors(up, v.normalize()); d.updateMatrix(); m.setMatrixAt(i, d.matrix); } m.instanceMatrix.needsUpdate = true; hook.position.copy(to); } };
 }

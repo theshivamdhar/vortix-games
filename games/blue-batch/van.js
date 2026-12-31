@@ -1,51 +1,94 @@
 // The RV, inside and outside. Sizes come from layout.js, so what you see is what you bump into.
 import * as THREE from 'three';
+import { bobblehead, fuse } from './scenery.js';
 import { add, box, tube, ball, ring, group, mat, sign, drawn, bake, wheel, PAINT, STEEL, GLOW } from './parts.js';
 import { WHEELS, SEAT, SPOT, WINCH, HOME } from './layout.js';
 
 export function makeVan() {
   const g = group(), fix = group(g), S = (c) => mat(c, STEEL), T = {}, tex = (k, more = {}) => (T[k + JSON.stringify(more)] ||= new THREE.MeshStandardMaterial({ map: PAINT[k](), roughness: 0.65, ...more }));
-  const skin = tex('body', { roughness: 0.4, metalness: 0.1 }), wall = tex('wall', { roughness: 0.9 }), wood = tex('wood', { roughness: 0.55 }), dark = mat(0x23262d), teal = mat(0x1d9fc4, { roughness: 0.35 }), orange = mat(0xff7a2f, { roughness: 0.35 }), chrome = S(0xd4d9df), glass = new THREE.MeshStandardMaterial({ color: 0xbfe6f5, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.3, depthWrite: false });
+  const skin = mat(0xf6eedb, { roughness: 0.32, metalness: 0.05 }), wood = tex('wood', { roughness: 0.55 }), dark = mat(0x23262d), teal = mat(0x137f97, { roughness: 0.35 }), orange = mat(0xf0762a, { roughness: 0.35 }), chrome = S(0xd4d9df), glass = new THREE.MeshStandardMaterial({ color: 0xbfe6f5, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0.3, depthWrite: false });
   const cube = (w, h, d, m, x, y, z, p = fix) => box(w, h, d, m, x, y, z, p, 0);
   const pane = (w, h, d, x, y, z, p = fix) => { const o = cube(w, h, d, glass, x, y, z, p); o.castShadow = false; o.receiveShadow = false; return o; };
 
-  // ----- shell -----
-  cube(4.1, 0.2, 10.92, dark, 0, -0.2, -0.34); { const f = cube(3.8, 0.02, 10.8, tex('floor'), 0, -0.005, -0.35); f.castShadow = false; }
-  cube(4.1, 0.42, 10.92, skin, 0, -0.32, -0.34); cube(3.5, 0.25, 10.4, dark, 0, -0.6, -0.4);
-  cube(4.1, 0.12, 10.1, skin, 0, 2.56, 0.06); { const c = cube(3.8, 0.02, 10, mat(0xe8dcc4, { roughness: 0.95 }), 0, 2.49, 0.05); c.castShadow = false; }
-  cube(4.1, 0.12, 1.1, skin, 0, 2.56, -5.4);
-  // side walls with holes for windows: [from z, to z, from y, to y]
-  const side = (x, holes, doorAt) => {
-    const zs = [-5.8, 5.12], cuts = [...new Set([...zs, ...holes.flatMap((h) => [h[0], h[1]]), ...(doorAt || [])])].sort((a, b) => a - b), inner = -Math.sign(x);
-    for (let i = 0; i < cuts.length - 1; i++) {
-      const a = cuts[i], b = cuts[i + 1], m = (a + b) / 2, d = b - a, hole = holes.find((h) => m > h[0] && m < h[1]), door = doorAt && m > doorAt[0] && m < doorAt[1];
-      const piece = (y0, y1) => { cube(0.13, y1 - y0, d, skin, x + Math.sign(x) * 0.012, (y0 + y1) / 2, m); const l = cube(0.02, y1 - y0, d, wall, x + inner * 0.068, (y0 + y1) / 2, m); l.castShadow = false; };
-      if (door) piece(2.1, 2.5); else if (hole) { piece(0, hole[2]); piece(hole[3], 2.5); pane(0.03, hole[3] - hole[2], d, x, (hole[2] + hole[3]) / 2, m); for (const y of [hole[2], hole[3]]) cube(0.2, 0.06, d + 0.1, chrome, x, y, m); for (const z of [a, b]) cube(0.2, hole[3] - hole[2], 0.05, chrome, x, (hole[2] + hole[3]) / 2, z); } else piece(0, 2.5);
+  // ----- shell: flat pieces cut out of a drawing, with soft edges, bent roof corners and a sleeping cabin over the windshield -----
+  const cream = mat(0xf6eedb, { roughness: 0.32, metalness: 0.05 }), white = mat(0xfbf8f0, { roughness: 0.35 }), rubber = mat(0x1b1c20, { roughness: 0.9 }), yellow = mat(0xf2b93b, { roughness: 0.35 }), amber = mat(0xffa01a, GLOW(0xff8a0a, 1.2)), red = mat(0xff2a1a, GLOW(0xff1a0a, 0.8));
+  const rect = (P, x0, y0, x1, y1, r) => { const p = new P(); p.moveTo(x0 + r, y0); p.lineTo(x1 - r, y0); p.quadraticCurveTo(x1, y0, x1, y0 + r); p.lineTo(x1, y1 - r); p.quadraticCurveTo(x1, y1, x1 - r, y1); p.lineTo(x0 + r, y1); p.quadraticCurveTo(x0, y1, x0, y1 - r); p.lineTo(x0, y0 + r); p.quadraticCurveTo(x0, y0, x0 + r, y0); return p; };
+  const cut = (shape, depth, m, x, y, z, ry = 0, soft = 0.015, p = fix) => add(new THREE.ExtrudeGeometry(shape, { depth, curveSegments: 9, bevelEnabled: soft > 0, bevelThickness: soft, bevelSize: soft, bevelOffset: -soft, bevelSegments: 3 }), m, x, y, z, p, 0, ry);
+  const LEFT = [[-5.4, -4.1, 1.08, 2], [-2.95, -0.85, 1.35, 2.02], [-0.25, 1.2, 1.35, 2.02], [3.55, 4.6, 1.3, 2]], RIGHT = [[-5.4, -4.1, 1.08, 2], [-0.4, 0.65, 1.35, 2.02], [3.45, 4.65, 1.1, 2]];
+  // the paint of one side: metres in, stripes that run back and sweep up to the roof
+  const art = (s) => { const t = drawn(2048, 565, (c, W, H) => {
+    const X = (z) => ((s < 0 ? z : -z) / 11.6 + 0.5) * W, Y = (y) => H * (1 - (y / 3.2 + 0.25)), M = W / 11.6;
+    const sky = c.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#fbf5e6'); sky.addColorStop(0.7, '#f3e9d2'); sky.addColorStop(1, '#dccba6'); c.fillStyle = sky; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#b9a071'; c.fillRect(0, Y(-0.02), W, H); c.fillStyle = '#8f7748'; c.fillRect(0, Y(-0.02), W, 3);
+    for (const [y, w, col, up] of [[0.62, 0.17, '#137f97', 0], [0.44, 0.13, '#f0762a', 0.32], [0.3, 0.09, '#f2b93b', 0.58]]) { c.strokeStyle = col; c.lineWidth = w * M; c.beginPath(); c.moveTo(X(-5.9), Y(y)); c.lineTo(X(0.9 + up), Y(y)); c.bezierCurveTo(X(2.6 + up), Y(y), X(2.5 + up), Y(2.5), X(4.6 + up), Y(2.6)); c.stroke(); }
+    c.strokeStyle = '#0002'; c.lineWidth = 2; for (const z of [-3.62, -0.55, 1.4, 3.3]) { c.beginPath(); c.moveTo(X(z), 0); c.lineTo(X(z), Y(-0.02)); c.stroke(); }
+    for (const [a, b] of s < 0 ? [[-3.3, -2], [-1.7, 0.1], [0.4, 0.95], [4, 4.9]] : [[-2.2, -0.7], [-0.4, 1.5], [4, 4.9]]) { c.strokeStyle = '#4a3a20aa'; c.lineWidth = 4; c.beginPath(); c.roundRect(Math.min(X(a), X(b)), Y(-0.1), Math.abs(X(b) - X(a)), Y(-0.66) - Y(-0.1), 12); c.stroke(); c.fillStyle = '#ffffff12'; c.fill(); c.fillStyle = '#3a3d44'; c.beginPath(); c.roundRect(X((a + b) / 2) - 13, Y(-0.17), 26, 9, 4); c.fill(); }
+    c.fillStyle = '#137f97'; c.font = 'italic 900 58px Georgia, serif'; c.textAlign = 'center'; c.fillText('Wanderer', X(s < 0 ? -1.9 : 0.4), Y(0.92)); 
+    const dirt = c.createLinearGradient(0, Y(0.35), 0, H); dirt.addColorStop(0, '#6b512c00'); dirt.addColorStop(1, '#6b512c70'); c.fillStyle = dirt; c.fillRect(0, 0, W, H);
+  }); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(1 / 11.6, 1 / 3.2); t.offset.set(0.5, 0.25); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.34, metalness: 0.08 }); };
+  // inside: warm wood below, a quiet pattern above
+  const liner = (() => { const t = drawn(512, 512, (c) => { c.fillStyle = '#efe2c6'; c.fillRect(0, 0, 512, 512); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { c.fillStyle = (x + y) % 2 ? '#e6d5b2' : '#d9a06a55'; c.beginPath(); c.ellipse(x * 64 + 32, y * 42 + 22, 5, 9, 0, 0, 7); c.fill(); } const wy = 512 - 512 * (0.92 / 2.56); for (let i = 0; i < 8; i++) { c.fillStyle = `hsl(27 ${40 + (i % 3) * 4}% ${41 + ((i * 5) % 7)}%)`; c.fillRect(i * 64, wy, 62.5, 512); c.fillStyle = '#3a200c'; c.fillRect(i * 64 + 62.5, wy, 1.5, 512); for (let k = 0; k < 7; k++) { c.fillStyle = '#4a260a22'; c.fillRect(i * 64 + 5 + k * 8, wy, 1.5, 512); } } c.fillStyle = '#7a4a22'; c.fillRect(0, wy - 8, 512, 14); c.fillStyle = '#ffffff30'; c.fillRect(0, wy - 8, 512, 3); }, [1 / 2.56, 1 / 2.56]); return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }); })();
+  for (const s of [-1, 1]) {
+    const holes = s < 0 ? LEFT : RIGHT, U = (z) => (s < 0 ? z : -z), p = new THREE.Shape(), bottom = -0.78, ends = [U(s < 0 ? -5.78 : 5.1), U(s < 0 ? 5.1 : -5.78)], ry = (s * Math.PI) / 2, arcs = [U(-4.3), U(3)].sort((a, b) => a - b);
+    p.moveTo(ends[0], bottom); for (const a of arcs) { p.lineTo(a - 0.74, bottom); p.absarc(a, bottom, 0.74, Math.PI, 0, true); } p.lineTo(ends[1], bottom); p.lineTo(ends[1], 2.27); p.lineTo(ends[0], 2.27); p.closePath();
+    const inner = rect(THREE.Shape, ends[0], 0, ends[1], 2.5, 0.001), open = (h, r = 0.1) => rect(THREE.Path, Math.min(U(h[0]), U(h[1])), h[2], Math.max(U(h[0]), U(h[1])), h[3], r);
+    for (const h of holes) { p.holes.push(open(h)); inner.holes.push(open(h)); } if (s > 0) for (const q of [p, inner]) q.holes.push(open([-3.55, -2.45, 0.01, 2.1], 0.02));
+    { const w = cut(p, 0.09, art(s), s * 1.97, 0, 0, ry, 0.012), e = w.geometry.groups[1]; for (let i = e.start; i < e.start + e.count; i++) w.geometry.attributes.uv.setXY(i, 0, 2.2); } // the rims are plain cut(inner, 0.02, liner, s * 1.905, 0, 0, ry, 0).castShadow = false;
+    // windows: frame, glass, curtains
+    for (const h of holes) {
+      const o = rect(THREE.Shape, Math.min(U(h[0]), U(h[1])) - 0.07, h[2] - 0.07, Math.max(U(h[0]), U(h[1])) + 0.07, h[3] + 0.07, 0.15); o.holes.push(open(h)); cut(o, 0.03, chrome, s * 2.055, 0, 0, ry, 0.01); cut(o, 0.03, wood, s * 1.88, 0, 0, ry, 0.008).castShadow = false;
+      const d = h[1] - h[0], m = (h[0] + h[1]) / 2; pane(0.02, h[3] - h[2], d, s * 2, (h[2] + h[3]) / 2, m); if (d > 1) cube(0.05, h[3] - h[2], 0.03, chrome, s * 2.01, (h[2] + h[3]) / 2, m);
+      if (h[0] < -4) continue; const cloth = mat(s < 0 ? 0xe2703a : 0x2a93a6, { roughness: 1 }); tube(0.014, d + 0.3, chrome, s * 1.83, h[3] + 0.06, m, fix, 0.014, Math.PI / 2);
+      for (const e of [h[0], h[1]]) for (let i = 0; i < 4; i++) tube(0.034, h[3] - h[2] + 0.14, cloth, s * (1.835 + (i % 2) * 0.012), (h[2] + h[3]) / 2, e + (e === h[0] ? 1 : -1) * (i * 0.055 - 0.02), fix, 0.03, 0, 0, 8).castShadow = false;
     }
-    const out = x + Math.sign(x) * 0.085, runs = doorAt ? [[-5.8, doorAt[0]], [doorAt[1], 5.12]] : [[-5.8, 5.12]];
-    for (const [a, b] of runs) { cube(0.02, 0.2, b - a, teal, out, 0.72, (a + b) / 2); cube(0.02, 0.09, b - a, orange, out, 0.52, (a + b) / 2); cube(0.02, 0.05, b - a, teal, out, 0.42, (a + b) / 2); }
-  };
-  side(-1.975, [[-5.45, -4.05, 1.05, 2], [-2.95, -0.85, 1.35, 2.05], [-0.25, 1.2, 1.35, 2.05], [3.55, 4.6, 1.3, 2]]);
-  side(1.975, [[-5.45, -4.05, 1.05, 2], [-0.4, 0.65, 1.35, 2.05], [3.45, 4.65, 1.1, 2]], [-3.55, -2.45]);
-  for (const s of [-1, 1]) { cube(1.25, 2.5, 0.12, skin, s * 1.275, 1.25, 5.06); cube(1.22, 2.5, 0.02, wall, s * 1.27, 1.25, 4.985); for (const [y, c] of [[-0.05, 0xff2a1a], [0.12, 0xffa01a]]) box(0.3, 0.13, 0.06, mat(c, GLOW(c, 0.7)), s * 1.7, y - 0.15, 5.14, fix, 0.02); }
-  cube(1.3, 0.4, 0.12, skin, 0, 2.3, 5.06); add(new THREE.PlaneGeometry(1.1, 0.26), sign('HOME SWEET HOME', 4.2, 1, '#7a3b1c', '#ffe2a8', 48), 0, 2.32, 5.13, fix);
+    // the bent corner between wall and roof
+    const c = new THREE.Shape(); c.absarc(s * 1.69, 2.25, 0.37, s > 0 ? 0 : Math.PI, Math.PI / 2, s < 0); c.lineTo(s * 1.69, 2.55); c.absarc(s * 1.69, 2.25, 0.29, Math.PI / 2, s > 0 ? 0 : Math.PI, s > 0); c.closePath(); cut(c, 10.86, white, 0, 0, -5.76, 0, 0);
+    tube(0.018, 10.8, chrome, s * 2.075, 2.26, -0.33, fix, 0.018, Math.PI / 2); // gutter
+    tube(0.03, 2.9, chrome, s * 2.03, 0.78, 5.1, fix, 0.03); // corner trim
+    // wheel arches and mud flaps
+    for (const z of [-4.3, 3]) { const a = add(new THREE.TorusGeometry(0.76, 0.06, 10, 24, Math.PI), rubber, s * 2.07, bottom, z, fix, 0, Math.PI / 2); a.castShadow = false; cube(0.04, 0.8, 1.44, mat(0x08080a), s * 1.45, -0.5, z); cube(0.55, 0.04, 1.44, mat(0x08080a), s * 1.75, -0.06, z); box(0.42, 0.42, 0.03, rubber, s * 1.72, -0.86, z + 0.86, fix, 0.01); }
+    for (const z of [-1.4, 1.2]) box(0.05, 0.05, 0.09, amber, s * 2.075, 0.08, z, fix, 0.015);
+  }
+  { const f = cube(3.82, 0.02, 10.8, tex('floor'), 0, -0.005, -0.35); f.castShadow = false; } cube(3.96, 0.2, 10.8, dark, 0, -0.12, -0.34); cube(3, 0.3, 10.2, rubber, 0, -0.48, -0.4); for (const x of [-0.8, 0.8]) cube(0.14, 0.2, 10.4, mat(0x33363d, STEEL), x, -0.68, -0.4);
+  box(3.4, 0.08, 10.86, white, 0, 2.58, -0.33, fix, 0.02); { const c = cube(3.8, 0.02, 10.6, mat(0xf3e8d0, { roughness: 0.95 }), 0, 2.49, -0.3); c.castShadow = false; } for (let i = 0; i < 6; i++) box(3.8, 0.05, 0.09, wood, 0, 2.47, -3.3 + i * 1.62, fix, 0.012).castShadow = false; for (const z of [-3.4, -1.1, 1.2, 3.5]) box(3.3, 0.012, 0.05, mat(0xd9d2c2), 0, 2.624, z, fix, 0);
+  { // the back, with a hole for the door
+    const p = new THREE.Shape(); p.moveTo(-2.02, -0.78); p.lineTo(2.02, -0.78); p.lineTo(2.02, 2.25); p.absarc(1.67, 2.25, 0.35, 0, Math.PI / 2, false); p.lineTo(-1.67, 2.6); p.absarc(-1.67, 2.25, 0.35, Math.PI / 2, Math.PI, false); p.closePath(); p.holes.push(rect(THREE.Path, -0.65, 0.01, 0.65, 2.1, 0.02)); cut(p, 0.08, cream, 0, 0, 5.03, 0, 0.012);
+    const q = rect(THREE.Shape, -1.9, 0, 1.9, 2.5, 0.001); q.holes.push(rect(THREE.Path, -0.65, 0.01, 0.65, 2.1, 0.02)); cut(q, 0.02, liner, 0, 0, 4.98, 0, 0).castShadow = false;
+    for (const [y, h, m] of [[0.62, 0.17, teal], [0.44, 0.13, orange], [0.3, 0.09, yellow]]) for (const s of [-1, 1]) cube(1.3, h, 0.012, m, s * 1.34, y, 5.128);
+    cube(4, 0.74, 0.012, mat(0xb9a071), 0, -0.4, 5.125); box(0.62, 0.24, 0.03, white, -1.2, -0.28, 5.14, fix, 0.02); add(new THREE.PlaneGeometry(0.56, 0.18), sign('BLU 3 BTCH', 3.1, 1, '#f7f2dd', '#1c5f9a', 78), -1.2, -0.28, 5.16, fix);
+    for (const s of [-1, 1]) { box(0.22, 0.66, 0.05, chrome, s * 1.8, 0.98, 5.13, fix, 0.05); box(0.16, 0.26, 0.05, red, s * 1.8, 1.13, 5.15, fix, 0.03); box(0.16, 0.14, 0.05, amber, s * 1.8, 0.9, 5.15, fix, 0.03); box(0.16, 0.1, 0.05, mat(0xf4f6f8, GLOW(0xffffff, 0.3)), s * 1.8, 0.75, 5.15, fix, 0.03); } for (const x of [-0.7, 0, 0.7]) box(0.12, 0.05, 0.05, red, x, 2.45, 5.14, fix, 0.02);
+    add(new THREE.PlaneGeometry(1.1, 0.24), sign('HOME SWEET HOME', 4.6, 1, '#7a3b1c', '#ffe2a8', 46), 0, 2.27, 5.135, fix);
+  }
   // front: windshield, dash, nose
-  { const f = group(fix, 0, 1.74, -5.72); f.rotation.x = 0.1; pane(3.74, 1.42, 0.03, 0, 0, 0, f); for (const x of [-1.9, 1.9]) cube(0.14, 1.55, 0.14, skin, x, 0, 0, f); cube(3.9, 0.12, 0.14, skin, 0, 0.74, 0, f); cube(0.05, 1.42, 0.05, dark, 0, 0, 0, f); for (const x of [-0.9, 0.8]) { const w = cube(0.03, 0.75, 0.02, dark, x, -0.38, -0.03, f); w.rotation.z = 1.15; } }
-  box(3.8, 0.34, 0.75, mat(0x3a2d26, { roughness: 0.85 }), 0, 0.86, -5.42, fix, 0.1); cube(3.8, 0.75, 0.5, mat(0x2b2320), 0, 0.37, -5.5); box(0.95, 0.24, 0.2, mat(0x3a2d26, { roughness: 0.85 }), -1, 1.03, -5.2, fix, 0.07);
-  box(3.9, 1.05, 1.4, skin, 0, 0.36, -6.5, fix, 0.2); box(3.92, 0.2, 1.2, teal, 0, 0.52, -6.5, fix, 0.06); box(3.7, 0.1, 1.2, skin, 0, 0.92, -6.5, fix, 0.05); box(4.05, 0.26, 0.22, chrome, 0, -0.28, -7.2, fix, 0.08);
-  box(1.9, 0.42, 0.08, dark, 0, 0.32, -7.19, fix, 0.03); for (let i = 0; i < 6; i++) cube(1.8, 0.022, 0.05, chrome, 0, 0.16 + i * 0.065, -7.23);
-  for (const s of [-1, 1]) { tube(0.2, 0.1, chrome, s * 1.45, 0.34, -7.2, fix, 0.2, Math.PI / 2); tube(0.165, 0.12, mat(0xfff6d8, GLOW(0xfff0c0, 2)), s * 1.45, 0.34, -7.21, fix, 0.165, Math.PI / 2); box(0.22, 0.1, 0.06, mat(0xff9a1a, GLOW(0xff8a0a, 0.5)), s * 1.45, 0.07, -7.19, fix, 0.02); const m = group(fix, s * 2.32, 1.35, -5.6); box(0.1, 0.42, 0.26, dark, 0, 0, 0, m, 0.04); cube(0.02, 0.34, 0.2, mat(0x9fc3d8, { metalness: 1, roughness: 0.05 }), 0, 0, 0.125, m).rotation.y = Math.PI / 2; box(0.34, 0.04, 0.04, chrome, -s * 0.18, -0.1, 0, m, 0.01); }
-  for (const [x, z] of WHEELS) { const a = add(new THREE.TorusGeometry(0.68, 0.075, 8, 18, Math.PI), dark, Math.sign(x) * 2.05, -0.72, z, fix, 0, Math.PI / 2); a.castShadow = false; cube(0.12, 0.72, 1.36, mat(0x0b0b0d), Math.sign(x) * 2.0, -0.38, z); }
-  // steps, ladder, roof
-  const tread = tex('tread', { metalness: 0.6, roughness: 0.4 }); for (const [w, d, x, y, z] of [[3.8, 0.5, 0, -0.45, 5.37], [1.3, 0.36, 0, -0.85, 5.77], [0.35, 1.1, 2.22, -0.45, -3], [0.36, 1.1, 2.57, -0.85, -3]]) cube(w, 0.05, d, tread, x, y + 0.02, z);
-  for (const x of [1.05, 1.5]) tube(0.025, 3.5, chrome, x, 0.85, 5.3, fix); for (let i = 0; i < 9; i++) tube(0.02, 0.45, chrome, 1.275, -0.7 + i * 0.38, 5.3, fix, 0.02, 0, Math.PI / 2);
-  for (const s of [-1, 1]) { cube(0.05, 0.05, 9.4, chrome, s * 1.95, 2.86, 0.1); for (let z = -4.4; z < 5; z += 1.5) cube(0.04, 0.24, 0.04, chrome, s * 1.95, 2.74, z); }
-  box(0.9, 0.22, 1.2, mat(0xd7dbe0, { roughness: 0.5 }), -0.8, 2.73, -2.8, fix, 0.06); for (let i = 0; i < 5; i++) cube(0.7, 0.02, 0.05, dark, -0.8, 2.85, -3.2 + i * 0.2);
-  tube(0.24, 0.3, S(0x8f969e), 0.5, 2.76, 0.6, fix); box(1.1, 0.04, 1.5, mat(0x14233f, { roughness: 0.15, metalness: 0.4 }), -0.8, 2.72, 2, fix, 0.01); { const d = group(fix, 1.2, 2.95, 3.4); tube(0.03, 0.5, chrome, 0, -0.1, 0, d); add(new THREE.SphereGeometry(0.42, 20, 8, 0, 6.3, 0, 0.9), mat(0xe8ebee, { side: THREE.DoubleSide }), 0, 0.3, 0, d, 2.2, 0.5); }
-  box(1.6, 0.42, 0.5, mat(0x9a5b2c), 0.5, 2.86, -4, fix, 0.06); for (const x of [0, 1]) cube(0.06, 0.44, 0.52, dark, x, 2.86, -4);
+  { const f = group(fix, 0, 1.72, -5.74); f.rotation.x = 0.1; pane(3.74, 1.5, 0.02, 0, 0, 0, f); const o = rect(THREE.Shape, -1.98, -0.78, 1.98, 0.82, 0.12); o.holes.push(rect(THREE.Path, -1.84, -0.64, 1.84, 0.7, 0.16)); cut(o, 0.1, cream, 0, 0, -0.05, 0, 0.015, f); const r = rect(THREE.Shape, -1.88, -0.68, 1.88, 0.74, 0.17); r.holes.push(rect(THREE.Path, -1.84, -0.64, 1.84, 0.7, 0.16)); cut(r, 0.02, rubber, 0, 0, -0.075, 0, 0, f); cube(0.035, 1.4, 0.04, rubber, 0, 0, -0.03, f); for (const x of [-0.95, 0.75]) { const w = cube(0.022, 0.8, 0.02, rubber, x, -0.46, -0.08, f); w.rotation.z = 1.32; } }
+  box(3.8, 0.34, 0.75, mat(0x4a382e, { roughness: 0.85 }), 0, 0.86, -5.42, fix, 0.1); cube(3.8, 0.75, 0.5, mat(0x2b2320), 0, 0.37, -5.5); box(3.6, 0.06, 0.05, wood, 0, 0.82, -5.04, fix, 0.02); box(0.95, 0.24, 0.2, mat(0x4a382e, { roughness: 0.85 }), -1, 1.03, -5.2, fix, 0.07); box(0.62, 0.2, 0.04, mat(0x2b2320), 1.05, 0.8, -5.05, fix, 0.02); for (const x of [0.75, 1.55]) box(0.24, 0.1, 0.05, rubber, x, 0.98, -5.05, fix, 0.02);
+  { const p = new THREE.Shape(); p.moveTo(5.7, -0.72); p.lineTo(7.02, -0.72); p.quadraticCurveTo(7.22, -0.72, 7.22, -0.5); p.lineTo(7.22, 0.42); p.quadraticCurveTo(7.2, 0.7, 6.92, 0.76); p.lineTo(5.85, 0.99); p.lineTo(5.7, 0.99); p.closePath(); cut(p, 3.62, cream, -1.81, 0, 0, Math.PI / 2, 0.14);
+    const c = new THREE.Shape(); c.moveTo(3.2, 2.56); c.quadraticCurveTo(3.7, 3.12, 4.4, 3.2); c.lineTo(6.1, 3.3); c.quadraticCurveTo(6.86, 3.26, 6.84, 2.84); c.quadraticCurveTo(6.78, 2.5, 6.2, 2.46); c.lineTo(5.6, 2.42); c.closePath(); cut(c, 3.78, white, -1.89, 0, 0, Math.PI / 2, 0.16); // the cabin above the windshield
+    box(2.7, 0.36, 0.06, mat(0x18242e, { roughness: 0.05, metalness: 0.5 }), 0, 2.94, -6.83, fix, 0.1); box(2.84, 0.48, 0.04, chrome, 0, 2.94, -6.815, fix, 0.12); for (const x of [-1.5, -0.75, 0, 0.75, 1.5]) box(0.17, 0.07, 0.1, amber, x, 3.29, -6.3, fix, 0.03); for (const [y, h, m] of [[2.66, 0.1, teal], [2.57, 0.06, orange]]) box(3.6, h, 0.05, m, 0, y, -6.74, fix, 0.02);
+    for (const s of [-1, 1]) { const l = add(new THREE.PlaneGeometry(2.1, 0.5), new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.4, map: drawn(512, 122, (q) => { q.font = 'italic 900 78px Georgia, serif'; q.textAlign = 'center'; q.fillStyle = '#137f97'; q.fillText('Wanderer', 256, 78); q.fillStyle = '#f0762a'; q.fillRect(70, 96, 372, 9); q.fillStyle = '#f2b93b'; q.fillRect(110, 110, 292, 6); }) }), s * 2.062, 2.86, -5.3, fix, 0, (s * Math.PI) / 2); l.castShadow = false; }
+    for (const s of [-1, 1]) for (const [y, h, m] of [[0.6, 0.15, teal], [0.43, 0.12, orange], [0.3, 0.08, yellow]]) cube(0.012, h, 1.16, m, s * 1.955, y, -6.38); }
+  box(2.16, 0.56, 0.08, chrome, 0, 0.24, -7.2, fix, 0.1); box(2.02, 0.44, 0.06, rubber, 0, 0.24, -7.225, fix, 0.07); for (let i = 0; i < 7; i++) box(1.94, 0.022, 0.05, chrome, 0, 0.07 + i * 0.057, -7.245, fix, 0.008); box(0.5, 0.14, 0.04, teal, 0, 0.24, -7.275, fix, 0.04);
+  box(4, 0.24, 0.26, chrome, 0, -0.54, -7.26, fix, 0.1); box(3.7, 0.07, 0.05, rubber, 0, -0.54, -7.4, fix, 0.02); for (const s of [-1, 1]) box(0.14, 0.42, 0.16, chrome, s * 0.75, -0.42, -7.36, fix, 0.05); cube(3.7, 0.03, 0.7, dark, 0, -0.71, -6.7);
+  for (const s of [-1, 1]) { box(0.62, 0.5, 0.08, chrome, s * 1.46, 0.27, -7.2, fix, 0.09); tube(0.19, 0.1, rubber, s * 1.46, 0.29, -7.22, fix, 0.19, Math.PI / 2); add(new THREE.SphereGeometry(0.175, 20, 12), mat(0xfff6d8, GLOW(0xfff0c0, 1.6)), s * 1.46, 0.29, -7.21, fix).scale.z = 0.45; box(0.5, 0.09, 0.05, amber, s * 1.46, 0.02, -7.25, fix, 0.03);
+    const m = group(fix, s * 2.3, 1.42, -5.72); box(0.24, 0.5, 0.12, rubber, s * 0.05, 0, 0, m, 0.05); box(0.19, 0.4, 0.02, mat(0xa9cbdd, { metalness: 1, roughness: 0.05 }), s * 0.05, 0, 0.065, m, 0.03); for (const y of [-0.17, 0.17]) box(0.3, 0.03, 0.03, chrome, -s * 0.12, y, 0, m, 0.01); }
+  // steps, ladder
+  const tread = tex('tread', { metalness: 0.6, roughness: 0.4 }); for (const [w, d, x, y, z] of [[3.8, 0.5, 0, -0.45, 5.37], [1.3, 0.36, 0, -0.85, 5.77], [0.35, 1.1, 2.22, -0.45, -3], [0.36, 1.1, 2.57, -0.85, -3]]) { cube(w, 0.05, d, tread, x, y + 0.02, z); if (d < 0.6) box(w, 0.09, 0.04, chrome, x, y + 0.01, z + d / 2, fix, 0.015); else box(0.04, 0.09, d, chrome, x + w / 2, y + 0.01, z, fix, 0.015); } for (const x of [-0.55, 0.55]) cube(0.05, 0.42, 0.3, dark, x, -0.65, 5.6);
+  for (const x of [1.05, 1.5]) { tube(0.028, 3.6, chrome, x, 0.9, 5.3, fix); for (const y of [0.2, 2.2]) tube(0.018, 0.2, chrome, x, y, 5.2, fix, 0.018, Math.PI / 2); const t = add(new THREE.TorusGeometry(0.22, 0.028, 8, 14, Math.PI / 2 + 0.3), chrome, x, 2.7, 5.08, fix, 0, -Math.PI / 2); t.rotation.set(0, -Math.PI / 2, 0); } for (let i = 0; i < 9; i++) box(0.45, 0.035, 0.06, chrome, 1.275, -0.7 + i * 0.38, 5.3, fix, 0.012);
+  // on the roof: rails, air conditioner, solar panels, luggage under a net, a surfboard, a dish and small vents
+  for (const s of [-1, 1]) { tube(0.025, 8.1, chrome, s * 1.62, 2.86, 0.95, fix, 0.025, Math.PI / 2); for (let z = -3; z < 5.1; z += 1.6) { tube(0.02, 0.24, chrome, s * 1.62, 2.74, z, fix); box(0.12, 0.03, 0.12, rubber, s * 1.62, 2.635, z, fix, 0.01); } }
+  { const a = group(fix, -0.55, 2.62, -1.7); box(1.05, 0.12, 1.4, rubber, 0, 0.06, 0, a, 0.05); box(1, 0.26, 1.3, white, 0, 0.24, 0, a, 0.12); for (let i = 0; i < 7; i++) box(0.7, 0.02, 0.05, mat(0x9ea6ad), 0, 0.375, -0.42 + i * 0.13, a, 0.008); box(0.8, 0.14, 0.02, rubber, 0, 0.2, 0.655, a, 0.03); }
+  for (const z of [0.55, 1.75]) { const p = group(fix, -0.85, 2.7, z); box(1.2, 0.04, 1.1, mat(0xc9d0d8, STEEL), 0, 0, 0, p, 0.012); add(new THREE.PlaneGeometry(1.12, 1.02), new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0.5, map: drawn(256, 256, (q) => { q.fillStyle = '#0c1c3c'; q.fillRect(0, 0, 256, 256); q.strokeStyle = '#8fb4e0'; q.lineWidth = 1.5; for (let i = 0; i <= 6; i++) { q.strokeRect(i * 42.6, 0, 42.6, 256); q.strokeRect(0, i * 42.6, 256, 42.6); } }) }), 0, 0.022, 0, p, -Math.PI / 2); }
+  { const b = group(fix, -0.75, 2.62, 3.75); for (const [w, h, d, c, x, y, z] of [[0.9, 0.34, 0.6, 0x9a4b2c, -0.2, 0.17, -0.55], [0.7, 0.28, 0.5, 0x2f7f8f, 0.5, 0.14, -0.1], [0.75, 0.32, 0.55, 0xd8a23a, -0.3, 0.16, 0.25], [0.6, 0.24, 0.42, 0x6a4a9a, -0.15, 0.46, -0.3]]) { box(w, h, d, mat(c, { roughness: 0.6 }), x, y, z, b, 0.07); for (const s of [-1, 1]) box(0.05, h + 0.02, d + 0.02, mat(0x3a2414), x + s * w * 0.28, y, z, b, 0.02); } const r = tube(0.17, 1.5, mat(0x7da04a, { roughness: 1 }), 0, 0.2, 0.75, b, 0.17, 0, Math.PI / 2); for (const x of [-0.45, 0.45]) ring(0.175, 0.02, mat(0x3a2414), x, 0.2, 0.75, b, 0, Math.PI / 2); void r; }
+  { const s = add(new THREE.SphereGeometry(1, 24, 12), mat(0xf05a4a, { roughness: 0.25 }), 1.2, 2.76, -1.7, fix); s.scale.set(0.27, 0.05, 1.25); const t = add(new THREE.SphereGeometry(1, 20, 10), white, 1.2, 2.765, -1.7, fix); t.scale.set(0.09, 0.051, 1.2); }
+  tube(0.24, 0.12, rubber, 0.5, 2.67, 0.6, fix); tube(0.2, 0.26, S(0x9aa2aa), 0.5, 2.78, 0.6, fix); { const d = group(fix, 1.25, 2.66, 0.2 - 0.9); void d; }
+  { const d = group(fix, 0.55, 2.62, -2.75); tube(0.03, 0.4, chrome, 0, 0.2, 0, d); add(new THREE.SphereGeometry(0.4, 22, 8, 0, 6.3, 0, 0.9), mat(0xeef0f2, { side: THREE.DoubleSide, roughness: 0.4 }), 0, 0.62, 0, d, 2.2, 0.5); }
+  // right side: rolled awning and a porch light. Left side: exhaust
+  tube(0.075, 6.2, orange, 2.17, 2.12, 1.4, fix, 0.075, Math.PI / 2); for (let i = 0; i < 8; i++) tube(0.077, 0.38, white, 2.17, 2.12, -1.35 + i * 0.78, fix, 0.077, Math.PI / 2); for (const z of [-1.75, 4.55]) { box(0.14, 0.17, 0.06, chrome, 2.14, 2.12, z, fix, 0.02); box(0.03, 1.7, 0.05, chrome, 2.095, 1.2, z, fix, 0.01); } box(0.08, 0.16, 0.12, mat(0xfff3d6, GLOW(0xffdf9a, 1.6)), 2.1, 1.75, -2.2, fix, 0.03); tube(0.05, 0.5, S(0x6d747c), -1.5, -0.82, 5, fix, 0.05, Math.PI / 2);
   // winch, fuel cap
-  tube(0.14, 0.5, S(0x6d747c), WINCH[0], WINCH[1], WINCH[2] - 0.05, fix, 0.14, 0, Math.PI / 2); tube(0.17, 0.3, mat(0xf2b705, STEEL), WINCH[0], WINCH[1], WINCH[2] - 0.05, fix, 0.17, 0, Math.PI / 2); box(0.75, 0.08, 0.3, dark, 0, WINCH[1] - 0.17, WINCH[2], fix, 0.02);
-  box(0.03, 0.26, 0.26, mat(0xd8322a), -2.065, 0.3, 1.2, fix, 0.01); tube(0.075, 0.06, chrome, -2.09, 0.3, 1.2, fix, 0.075, 0, Math.PI / 2);
+  tube(0.12, 0.5, S(0x6d747c), WINCH[0], WINCH[1], WINCH[2] - 0.12, fix, 0.12, 0, Math.PI / 2); tube(0.15, 0.3, mat(0xf2b705, STEEL), WINCH[0], WINCH[1], WINCH[2] - 0.12, fix, 0.15, 0, Math.PI / 2); box(0.75, 0.05, 0.3, dark, 0, WINCH[1] - 0.14, WINCH[2] - 0.1, fix, 0.02);
+  box(0.03, 0.34, 0.34, chrome, -2.075, 0.34, 1.2, fix, 0.04); box(0.03, 0.28, 0.28, mat(0xd8322a), -2.085, 0.34, 1.2, fix, 0.03); tube(0.085, 0.07, chrome, -2.11, 0.34, 1.2, fix, 0.085, 0, Math.PI / 2);
+  // cupboards along the ceiling
+  for (const [x, a, b] of [[-1, -3.2, -0.55], [-1, -0.4, 1.3], [1, -0.55, 1]]) { const d = b - a, n = Math.round(d / 0.62); box(0.4, 0.38, d, wood, x * 1.69, 2.28, (a + b) / 2, fix, 0.02).castShadow = false; for (let i = 0; i < n; i++) { const z = a + (i + 0.5) * (d / n); box(0.02, 0.3, d / n - 0.05, mat(0xd89a5c, { roughness: 0.55 }), x * 1.485, 2.28, z, fix, 0.02); ball(0.018, chrome, x * 1.465, 2.18, z + d / n / 2 - 0.1, fix); } }
 
   // ----- inside -----
   const seat = mat(0x9b3b2f, { roughness: 0.8 }), counter = (w, h, d, x, z, top) => { cube(w - 0.04, h - 0.06, d - 0.04, wood, x, (h - 0.06) / 2, z); box(w + 0.03, 0.06, d + 0.03, top, x, h - 0.03, z, fix, 0.015); const f = x > 0 ? -1 : 1, n = Math.max(1, Math.round(d / 0.65)); for (let i = 0; i < n; i++) { const c = z - d / 2 + (i + 0.5) * (d / n); box(0.02, h - 0.26, d / n - 0.07, mat(0xc98a4d, { roughness: 0.6 }), x + f * (w / 2 - 0.015), h / 2 - 0.02, c, fix, 0.008); box(0.03, 0.03, 0.14, chrome, x + f * (w / 2 + 0.01), h - 0.26, c, fix, 0.012); } };
@@ -58,7 +101,6 @@ export function makeVan() {
     if (k === 'sugar') for (let i = 0; i < 4; i++) box(0.2, 0.3, 0.13, 0xfaf6ee, (i % 2 ? 0.11 : -0.11), 0.2, (i > 1 ? 0.15 : -0.13), b, 0.05); if (k === 'syrup') for (let i = 0; i < 6; i++) { const x = (i % 2) * 0.22 - 0.11, y = Math.floor(i / 2) * 0.2 - 0.2; tube(0.08, 0.32, mat(c, { roughness: 0.12 }), x, 0.17, y, b); tube(0.035, 0.1, 0xffffff, x, 0.37, y, b); } if (k === 'dye') for (let i = 0; i < 6; i++) ball(0.1, mat(c, { roughness: 0.08, ...GLOW(0x0058c0, 0.7) }), (i % 2) * 0.22 - 0.11, 0.2, Math.floor(i / 2) * 0.2 - 0.2, b);
     const l = add(new THREE.PlaneGeometry(0.56, 0.17), sign(t, 3.3, 1, '#17171a', '#ffd23f', 88), -1.232, 0.72, z, fix, 0, Math.PI / 2); l.castShadow = false;
   }
-  cube(0.4, 0.04, 2.2, wood, -1.7, 2.2, -1.9); for (let i = 0; i < 7; i++) tube(0.07, 0.16 + (i % 3) * 0.03, mat([0xd94f3d, 0x4c9a52, 0xe8b23a, 0x4f7bd0][i % 4], { roughness: 0.4 }), -1.7, 2.3, -2.8 + i * 0.3, fix);
   // smashing table
   counter(0.75, 0.88, 1.7, -1.525, 0.5, S(0xc4cad1)); add(new THREE.PlaneGeometry(0.9, 0.2), sign('SMASH TABLE', 4.5, 1, '#d8322a', '#fff', 62), -1.905, 1.18, 0.5, fix, 0, Math.PI / 2); box(0.46, 0.03, 0.7, mat(0x3c6e48), -1.5, 0.9, 0.5, fix, 0.01);
   // tool board
@@ -78,13 +120,17 @@ export function makeVan() {
   for (let i = 0; i < 12; i++) ball(0.028, mat([0xff5a5a, 0xffd23f, 0x4ade80, 0x35c8ff][i % 4], GLOW([0xff3a3a, 0xffc21f, 0x2ade60, 0x15a8ff][i % 4], 1.6)), -1.8, 2.36 - Math.abs(Math.sin(i * 0.9)) * 0.09, -3.2 + i * 0.62, fix);
   for (const z of [-1.6, 2.4]) { box(0.5, 0.05, 0.22, mat(0xfff3d6, GLOW(0xffe0a8, 2.2)), 0, 2.46, z, fix, 0.02); }
   box(0.07, 0.42, 0.3, mat(0x6f7a86, STEEL), 1.88, 1.45, 3.22, fix, 0.02); for (let i = 0; i < 4; i++) box(0.03, 0.05, 0.1, 0x17171a, 1.835, 1.58 - i * 0.085, 3.22, fix, 0.005); add(new THREE.PlaneGeometry(0.26, 0.09), sign('FUSES', 2.9, 1, '#f2b705', '#17171a', 110), 1.885, 1.74, 3.22, fix, 0, -Math.PI / 2);
-  bake(fix);
+  fuse(fix);
 
   // ----- moving parts -----
   const lamps = [-1.6, 2.4].map((z) => { const l = new THREE.PointLight(0xffdcae, 5, 7, 1.6); l.position.set(0, 2.2, z); g.add(l); return l; });
-  const door = (w, x, z, ry) => { const h = group(g, x, 0, z); h.rotation.y = ry; box(w - 0.03, 2.08, 0.08, skin, w / 2, 1.05, 0, h, 0.02); box(w * 0.6, 0.7, 0.09, glass, w / 2, 1.55, 0, h, 0.02).castShadow = false; box(w * 0.7, 0.14, 0.085, teal, w / 2, 0.72, 0, h, 0.01); box(0.05, 0.16, 0.16, chrome, w - 0.14, 1.02, 0, h, 0.02); return h; };
-  const back = door(1.3, -0.65, 5.06, 0), sideD = door(1.1, 1.975, -3.55, -Math.PI / 2);
-  const wheels = WHEELS.map(([x, z], i) => { const h = group(g, x, -0.75, z), s = group(h), w = bake(wheel()), f = bake(wheel(true)); s.add(w, f); return { h, s, w, f, x, z, i }; });
+  const door = (w, x, z, ry, stripes) => { // a frame with a round window, a handle and the stripes of the side
+    const h = group(g, x, 0, z), o = rect(THREE.Shape, 0.02, 0.02, w - 0.02, 2.08, 0.05), y1 = 1.88, a = w * 0.2, b = w * 0.8; h.rotation.y = ry; o.holes.push(rect(THREE.Path, a, 1.18, b, y1, 0.12)); cut(o, 0.07, skin, 0, 0, -0.035, 0, 0.012, h);
+    const f = rect(THREE.Shape, a - 0.05, 1.13, b + 0.05, y1 + 0.05, 0.16); f.holes.push(rect(THREE.Path, a, 1.18, b, y1, 0.12)); cut(f, 0.1, chrome, 0, 0, -0.05, 0, 0.008, h); pane(b - a, y1 - 1.18, 0.02, w / 2, (y1 + 1.18) / 2, 0, h);
+    if (stripes) for (const [y, s, m] of [[0.62, 0.17, teal], [0.44, 0.13, orange], [0.3, 0.09, yellow]]) for (const e of [-0.044, 0.044]) box(w - 0.06, s, 0.012, m, w / 2, y, e, h, 0);
+    box(0.06, 0.22, 0.15, chrome, w - 0.14, 1.0, 0, h, 0.025); for (const y of [0.35, 1.05, 1.75]) tube(0.022, 0.14, chrome, 0.01, y, 0.03, h); return h; };
+  const back = door(1.3, -0.65, 5.07, 0, true), sideD = door(1.1, 2.01, -3.55, -Math.PI / 2, true); fuse(back, 0.9); fuse(sideD, 0.9);
+  const wheels = WHEELS.map(([x, z], i) => { const h = group(g, x, -0.75, z), s = group(h), w = fuse(wheel(), 0.35), f = fuse(wheel(true), 0.35); s.add(w, f); return { h, s, w, f, x, z, i }; });
   const column = group(g, SEAT[0], 1.02, -4.93); column.rotation.x = -1.05; const steer = group(column); ring(0.21, 0.025, 0x141416, 0, 0, 0, steer); for (const a of [0.4, 2.7, 4.71]) { const s = box(0.2, 0.035, 0.02, chrome, Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0, steer, 0.008); s.rotation.z = a; } tube(0.05, 0.04, 0x141416, 0, 0, 0.01, steer, 0.05, Math.PI / 2); tube(0.03, 0.5, 0x141416, 0, 0, -0.25, column, 0.03, Math.PI / 2);
   // the instruments are a small screen
   const c = document.createElement('canvas'); c.width = 512; c.height = 160; const cg = c.getContext('2d'), dial = new THREE.CanvasTexture(c); dial.colorSpace = THREE.SRGBColorSpace;
@@ -102,20 +148,25 @@ export function makeVan() {
   const hammer = group(g, -1.32, 0.95, 1.12); tube(0.022, 0.36, 0x9a6a3a, 0, 0.0, 0.02, hammer, 0.022, Math.PI / 2); box(0.09, 0.1, 0.2, S(0x8d949c), 0, 0.02, -0.17, hammer, 0.02).rotation.y = Math.PI / 2;
   const boxes = Array.from({ length: 12 }, (_, i) => { const b = group(g, 1.6, 0.98 + Math.floor(i / 4) * 0.48 - (i > 7 ? 1.44 : 0), 1.42 + (i % 4) * 0.45); if (i > 7) b.position.y = 0.5; b.add(boxShape()); return b; });
   const nest = group(g, 0.5, 2.98, 0.6); for (let i = 0; i < 26; i++) { const t = tube(0.014, 0.6, mat([0x7a5a2c, 0x9a7a42, 0x5e4422][i % 3]), Math.sin(i * 5) * 0.14, (i % 5) * 0.045, Math.cos(i * 3) * 0.14, nest, 0.014, 1.57 + Math.sin(i) * 0.4, i, 5); t.rotation.y = i; } for (const x of [-0.07, 0.07]) ball(0.07, 0xf3f0e2, x, 0.16, 0, nest);
-  const steamAt = [0, 0.95, -6.5], hood = group(g, 0, 0.98, -5.95); box(3.5, 0.06, 1.15, skin, 0, 0, -0.55, hood, 0.03); box(0.7, 0.03, 1.1, orange, 0, 0.03, -0.55, hood, 0.01);
+  const steamAt = [0, 0.95, -6.5], hood = group(g, 0, 1.0, -5.9), lid = group(hood); lid.rotation.x = -0.212; box(3.2, 0.07, 1.1, skin, 0, 0, -0.55, lid, 0.035); box(1.1, 0.07, 0.95, skin, 0, 0.03, -0.55, lid, 0.035); for (const [w, m, x] of [[0.2, teal, -0.2], [0.14, orange, 0], [0.1, yellow, 0.15]]) box(w, 0.02, 1.02, m, x, 0.063, -0.55, lid, 0.006);
   function boxShape() { const b = group(); box(0.4, 0.3, 0.4, mat(0xc79356, { roughness: 0.9 }), 0, 0, 0, b, 0.015); box(0.09, 0.305, 0.405, 0xe9d7a6, 0, 0, 0, b, 0.01); return bake(b); }
 
   const fuseLamp = box(0.03, 0.05, 0.05, mat(0x35d06a, GLOW(0x35d06a, 1.5)), 1.835, 1.27, 3.22, g, 0.01);
   // small things inside the RV need no shadow of their own
   for (const o of g.children) if (o !== fix && o !== back && o !== sideD && !wheels.some((w) => w.h === o)) o.traverse((m) => { if (m.isMesh) m.castShadow = false; });
-  const near = (a, b, k) => a + (b - a) * k; let swing = 0, wasHits = 0;
+  const bobble = bobblehead(); bobble.position.set(0.45, 1.04, -5.35); bobble.rotation.y = 0.15; g.add(bobble);
+  const disco = group(g, 0, 2.2, 0.4), mirror = add(new THREE.IcosahedronGeometry(0.17, 2), mat(0xe6edf5, { metalness: 1, roughness: 0.1, flatShading: true }), 0, 0, 0, disco); tube(0.008, 0.2, chrome, 0, 0.24, 0, disco); mirror.castShadow = false;
+  const dots = Array.from({ length: 26 }, (_, i) => { const d = add(new THREE.CircleGeometry(0.075, 10), new THREE.MeshBasicMaterial({ color: [0xff4a8a, 0x35c8ff, 0xffd23f, 0x5aff9a][i % 4], transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }), 0, 0, 0, g); d.castShadow = d.receiveShadow = false; return d; });
+  const near = (a, b, k) => a + (b - a) * k; let nod = 0, nodV = 0, swing = 0, wasHits = 0;
   return { group: g, lamps, steamAt, update(S, dt, time) {
     const { rv, pot: P, trouble: t } = S, k = Math.min(1, dt * 8), flat = t?.kind === 'tire';
     back.rotation.y = near(back.rotation.y, S.doors.back ? -1.95 : 0, k); sideD.rotation.y = near(sideD.rotation.y, -Math.PI / 2 + (S.doors.side ? 1.9 : 0), k);
     for (const w of wheels) { const bad = flat && w.i === 2; w.h.position.y = -0.3 - rv.susp[w.i] + (bad ? -0.07 : 0); w.h.rotation.y = w.i < 2 ? -rv.steer * 0.5 : 0; w.s.rotation.x = -rv.spin - (t?.kind === 'mud' && t.spin && w.i > 1 ? time * 22 : 0); w.h.visible = !(bad && t.step === 1); w.w.visible = !(bad && t.step === 0); w.f.visible = !w.w.visible; }
     steer.rotation.z = near(steer.rotation.z, -rv.steer * 2, k); hood.rotation.x = near(hood.rotation.x, t?.kind === 'engine' ? 0.95 : 0, k);
     if (time - drawnAt > 0.09) { drawnAt = time; const kmh = Math.abs(rv.speed) * 3.6, G = (x, v, name, warn) => { cg.lineWidth = 9; cg.strokeStyle = '#2c3038'; cg.beginPath(); cg.arc(x, 88, 54, 2.4, 7.02); cg.stroke(); cg.strokeStyle = warn ? '#ff3a22' : '#35c8ff'; cg.beginPath(); cg.arc(x, 88, 54, 2.4, 2.4 + 4.62 * Math.min(1, v)); cg.stroke(); cg.fillStyle = warn ? '#ff3a22' : '#9fb0c0'; cg.font = '700 20px system-ui'; cg.fillText(name, x, 140); };
-      cg.fillStyle = '#0c0e12'; cg.fillRect(0, 0, 512, 160); cg.textAlign = 'center'; const dry = t?.kind === 'fuel', hot = t?.kind === 'engine'; G(256, kmh / 90, 'km/h'); G(90, dry ? 0.02 : 1 - S.progress * 0.6, 'FUEL', dry && time % 0.6 < 0.3); G(422, hot ? 1 : 0.35 + Math.abs(rv.gas) * 0.15, 'HEAT', hot && time % 0.6 < 0.3); cg.fillStyle = '#fff'; cg.font = '900 44px system-ui'; cg.fillText(Math.round(kmh), 256, 102); cg.font = '26px system-ui'; cg.fillText('⛽', 90, 98); cg.fillText('🌡', 422, 98); dial.needsUpdate = true; }
+      cg.fillStyle = '#0c0e12'; cg.fillRect(0, 0, 512, 160); cg.textAlign = 'center'; const dry = t?.kind === 'fuel', hot = t?.kind === 'engine'; G(256, kmh / 90, 'km/h'); G(90, Math.max(0.02, S.fuel), 'FUEL', (dry || S.fuel < 0.2) && time % 0.6 < 0.3); G(422, hot ? 1 : 0.35 + Math.abs(rv.gas) * 0.15, 'HEAT', hot && time % 0.6 < 0.3); cg.fillStyle = '#fff'; cg.font = '900 44px system-ui'; cg.fillText(Math.round(kmh), 256, 102); cg.font = '26px system-ui'; cg.fillText('⛽', 90, 98); cg.fillText('🌡', 422, 98); dial.needsUpdate = true; }
+    bobble.visible = !!S.own?.includes('bobble'); if (bobble.visible) { nodV += (rv.a[2] * 0.6 + rv.a[1] * 0.3 - nod * 130 - nodV * 2.2) * dt; nod += nodV * dt; bobble.userData.head.rotation.set(Math.max(-0.6, Math.min(0.6, nod * 3 + Math.sin(time * 9) * 0.05)), Math.sin(time * 2.3) * 0.25, Math.max(-0.5, Math.min(0.5, rv.a[0] * 0.05))); }
+    disco.visible = !!S.own?.includes('disco'); if (disco.visible) mirror.rotation.y = time * 1.2; dots.forEach((d, i) => { d.visible = disco.visible && !S.fuse; if (!d.visible) return; const a = time * 0.6 + i * 2.4, z = Math.sin(i * 3.3 + time * 0.15) * 4.2, side = i % 3; if (side === 2) { d.position.set(Math.sin(a) * 1.7, 0.02, z); d.rotation.set(-Math.PI / 2, 0, 0); } else { d.position.set(side ? 1.86 : -1.86, 1.2 + Math.sin(a) * 1.1, z); d.rotation.set(0, side ? -Math.PI / 2 : Math.PI / 2, 0); } });
     fuseLamp.material = S.fuse ? mat(0xff3a22, GLOW(0xff3a22, time % 0.5 < 0.25 ? 3 : 0.3)) : mat(0x35d06a, GLOW(0x35d06a, 1.5));
     glowR.material = S.radio ? mat(0x2aff8a, GLOW(0x2aff8a, 1.5)) : mat(0x0a2a18);
     const n = P.has.length; soup.visible = n > 0; soup.position.y = 0.05 + n * 0.075; soupM.color.set(P.done || P.cook > 0.6 ? 0x1fb4ff : n === 3 ? 0x4a86d8 : P.has.includes('dye') ? 0x2a7ae0 : P.has.includes('syrup') ? 0xc87a2a : 0xf0ece0); soupM.emissive.set(P.done ? 0x0a70d0 : 0x000000);
