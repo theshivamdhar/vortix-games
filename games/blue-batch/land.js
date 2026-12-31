@@ -157,7 +157,7 @@ export async function buildLand(renderer, seed, wanted) {
   kit.traverse((o) => { o.userData.live = true; }); for (const o of [bag, sample, money]) o.traverse((q) => { q.userData.live = true; });
   bake(gate); 
   // Mama Okra, the bookkeeper and two men who only stand there
-  const crew = [[2.6, 0, { suit: 3, skin: 2, hat: 1, face: 1 }], [0, 0, { suit: 6, skin: 0, hat: 3, face: 3 }], [4.9, -1.6, { suit: 7, skin: 3, hat: 6, face: 1 }], [-2.2, -1.4, { suit: 7, skin: 1, hat: 6, face: 1 }], [1.35, -2.55, { suit: 6, skin: 0, hat: 6, face: 1 }]].map(([x, z, look], i) => { const p = person(look); p.position.set(x, 0, z); p.rotation.y = Math.PI; if (!i) p.scale.setScalar(1.12); gate.add(p); p.userData.at = [x, z]; return p; });
+  const crew = [[2.6, 0, { suit: 3, skin: 2, hat: 1, face: 1 }], [0, 0, { suit: 6, skin: 0, hat: 3, face: 3 }], [4.9, -1.6, { suit: 7, skin: 3, hat: 6, face: 1 }], [-2.2, -1.4, { suit: 7, skin: 1, hat: 6, face: 1 }], [1.35, -2.55, { suit: 6, skin: 0, hat: 6, face: 1 }]].map(([x, z, look], i) => { const p = person(look); p.position.set(x, 0, z); p.rotation.y = Math.PI; if (!i) p.scale.setScalar(1.12); gate.add(p); p.userData.post = [x, z]; return p; });
   const deal = playDeal({ gate, crew, bag, sample, money, kit, liquid, show, bc, board, boardT });
 
   // the deep mud on the mountain trail, with a post for the winch
@@ -216,7 +216,7 @@ function playDeal({ gate, crew, bag, sample, money, kit, liquid, show, bc, board
   const hand = (out) => { okra.updateMatrixWorld(); return okra.userData.arms[1].h.localToWorld(out.set(0, -0.05, 0)); };
   return { hand, update(S, eye, dt, time) {
     const d = S?.deal, step = d?.step || 'come', e = gate.worldToLocal(v.copy(eye)), ex = e.x, ez = e.z, t = step === 'test' ? TEST - d.t : step === 'offer' || step === 'shake' || step === 'done' ? 99 : -1, seen = Math.hypot(ex - 2.6, ez) < 16, n = Math.max(1, S?.sold?.length || 1), good = (d?.q || 0) * 100 >= (S?.pure || 0);
-    const still = { move: 0, pitch: 0, stun: 0, act: 0 }, idle = (p, i) => { let m = 0; const [x, z] = p.userData.at; m = walk(p, x, z, dt); if (!m && seen) look(p, ex, ez, dt); pose(p, { ...still, move: m, pitch: Math.sin(time * 1.3 + i) * 0.06 }, dt, { gest: 0 }); };
+    const still = { move: 0, pitch: 0, stun: 0, act: 0 }, idle = (p, i) => { let m = 0; const [x, z] = p.userData.post; m = walk(p, x, z, dt); if (!m && seen) look(p, ex, ez, dt); pose(p, { ...still, move: m, pitch: Math.sin(time * 1.3 + i) * 0.06 }, dt, { gest: 0 }); };
     idle(crew[2], 2); idle(crew[3], 3);
     // Mama Okra
     let m = 0, opts = {}, pitch = 0; const carry = t >= 0 && t < 2.1;
@@ -232,7 +232,7 @@ function playDeal({ gate, crew, bag, sample, money, kit, liquid, show, bc, board
     pose(chem, { ...still, move: cm, pitch: cp }, dt, ch); if (sample.visible) { chem.updateMatrixWorld(); gate.worldToLocal(chem.userData.hand.getWorldPosition(v)); const drop = S1(t, 5.3, 5.9); sample.position.set(v.x + (1.7 - v.x) * drop, v.y + 0.05 + (1.24 - v.y) * drop, v.z + (-1.5 - v.z) * drop); sample.rotation.set(0, time * 0.8, drop * 2.2); } void pick;
     const turn = S1(t, 5.8, 8.4), end = good ? blue : murk; liquid.color.copy(clear).lerp(end, turn); liquid.emissive.copy(end).multiplyScalar(turn * (good ? 0.5 : 0.1)); kit.scale.y = 1;
     if (t > 5.6 && t < 99) { const p = Math.round((d.q || 0) * 100 * S1(t, 5.8, 8.4)); board(t < 8.5 ? 'TESTING…' : good ? 'CLEAN BLUE' : 'TOO DIRTY', `${p}%`, t < 8.5 ? '#35c8ff' : good ? '#4ade80' : '#ff5240', 1); }
-    else if (t > 2.6 && t <= 5.6) board('COUNTING', `${Math.min(n, Math.floor((t - 2.6) * 2.4) + 1)} BAG${n > 1 ? 'S' : ''}`, '#eef2f5', 1); else if (t === 99 && step === 'offer') board(`${Math.round((d.q || 0) * 100)}% PURE`, `$${d.offer.toLocaleString('en')}`, '#4ade80', 1); else show.visible = false;
+    else if (t > 2.6 && t <= 5.6) board('COUNTING', `${Math.min(n, Math.floor((t - 2.6) * 2.4) + 1)} OF ${n}`, '#eef2f5', 1); else if (t === 99 && step === 'offer') board(`${Math.round((d.q || 0) * 100)}% PURE`, `$${d.offer.toLocaleString('en')}`, '#4ade80', 1); else show.visible = false;
     // the bookkeeper brings the money
     const pay = t === 99; let bm = 0; if (pay) { bm = walk(book, 0.95, -0.25, dt, 1.6); if (!bm) look(book, ex, ez, dt); } else bm = walk(book, 0, 0, dt, 1.6); if (!pay && !bm && seen) look(book, ex, ez, dt); pose(book, { ...still, move: bm, pitch: Math.sin(time) * 0.05 }, dt, pay ? { hold: true } : { gest: t >= 0 ? 'arms' : 0 });
     money.visible = pay && !(step === 'shake' && d.t < 1.1); if (money.visible) { book.updateMatrixWorld(); gate.worldToLocal(book.userData.hand.getWorldPosition(v)); money.position.copy(v); money.position.y += 0.02; money.rotation.y = book.rotation.y + Math.PI; }
