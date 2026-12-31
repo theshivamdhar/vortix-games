@@ -23,6 +23,7 @@
     <div class="line meter" id="heat"><span>POLICE</span><i><u id="heatB"></u></i></div>
     <b id="own"></b><b id="fast"></b><b id="tips"></b>
   </div>
+  <ul id="crewJobs" hidden></ul>
   <div id="turn" hidden><b id="turnA"></b><span id="turnB"></span></div>
   <div id="job" hidden><span id="jobT"></span><i id="jobB"></i></div>
   <div id="raid" hidden><h4 id="raidT"></h4><ul id="raidL"></ul></div>
@@ -43,15 +44,15 @@
   <div id="help" hidden></div>
   <div id="intro" hidden><span id="introN"></span><h2 id="introT"></h2><p id="introP"></p><b id="introG"></b></div>
   <div id="phone" hidden><header><b id="phT"></b><span id="phS"></span></header><div id="phG"></div><h4>CREW</h4><ul id="phC"></ul><h4>KEYS</h4><p id="phK"></p></div>
-  <div id="pad"><i></i></div><button id="bUse">USE</button><button id="bAct">THROW</button><button id="bJump">JUMP</button><button id="bPause" aria-label="Pause">II</button><button id="bPhone" aria-label="Phone">☰</button><button id="vBtn2" aria-label="Voice chat" hidden>🎤</button>
+  <div id="pad"><i></i></div><button id="bUse">USE</button><button id="bAct">THROW</button><button id="bJump">JUMP</button><button id="bPause" aria-label="Pause">II</button><button id="bPhone" aria-label="Phone">☰</button><button id="bCam" aria-label="Camera">📷</button><button id="vBtn2" aria-label="Voice chat" hidden>🎤</button>
 </div>
 <div id="menu" hidden>
   <div id="board">
     <h1>BLUE<span>BATCH</span></h1>
-    <nav id="tabs"><button data-t="story">Story</button><button data-t="look">Look</button><button data-t="garage">Garage</button><button data-t="me">Me</button></nav>
+    <nav id="tabs"><button data-t="story">Story</button><button data-t="look">Look</button><button data-t="garage">Crew RV</button><button data-t="me">Me</button></nav>
     <section id="t-story"><ol id="chapters"></ol><div id="brief"></div></section>
-    <section id="t-look" hidden><input id="name" maxlength="10" placeholder="Your name" autocomplete="off"><div id="wardrobe"></div></section>
-    <section id="t-garage" hidden><div class="garage"></div></section>
+    <section id="t-look" hidden><input id="name" maxlength="10" placeholder="Your name" autocomplete="off"><div id="wardrobe"></div><button class="main alt" id="buyLook" hidden></button></section>
+    <section id="t-garage" hidden><p class="why"><b id="starsT"></b>Parts cost stars, never your money. Every trip gives 1 to 3 stars. With friends, the RV gets the best part anybody in the room owns.</p><div class="garage"></div></section>
     <section id="t-me" hidden><div id="stats"></div></section>
     <div id="go"><button class="main" id="solo">Play solo</button><button class="main alt" id="host">Create a room</button><form id="joinForm"><input id="code" maxlength="5" placeholder="CODE" autocomplete="off"><button class="main dim">Join</button></form></div>
     <p id="note"></p>
@@ -59,8 +60,8 @@
   <div id="plate"><b id="plN"></b><span id="plR"></span><i><u id="plB"></u></i><div><em id="plM"></em><em id="plP"></em></div></div>
 </div>
 <div id="stage"></div>
-<div id="lobby" class="panel" hidden><p>Tell your friends this code</p><h2 id="roomCode"></h2><ul id="players"></ul><button class="main dim" id="vBtn">Voice chat: off (click to talk)</button><button class="main" id="start">Start the trip</button><p id="wait">Waiting for the owner to start…</p></div>
-<div id="pause" class="panel" hidden><h2>PAUSED</h2><label>Mouse speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="music" type="range" min="0" max="1" step="0.05"></label><button class="main" id="resume">Back to the game</button><button class="main dim" id="quit">Leave the trip</button></div>
+<div id="lobby" class="panel" hidden><p>Tell your friends this code</p><h2 id="roomCode"></h2><ul id="players"></ul><p id="crewRV"></p><button class="main dim" id="vBtn">Voice chat: off (click to talk)</button><button class="main" id="start">Start the trip</button><p id="wait">Waiting for the owner to start…</p></div>
+<div id="pause" class="panel" hidden><h2>PAUSED</h2><label>Mouse speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="music" type="range" min="0" max="1" step="0.05"></label><label>Graphics <select id="gfx"><option value="auto">Automatic</option><option value="high">Best</option><option value="fast">Fast</option></select></label><button class="main" id="resume">Back to the game</button><button class="main dim" id="quit">Leave the trip</button></div>
 <div id="end" class="panel" hidden><h2 id="endTitle"></h2><div id="stars"></div><div id="money"></div><p id="endText"></p><ul id="bill"></ul><h3 id="splitName"></h3><ul id="split"></ul><p id="account"></p><ul id="awards"></ul><p id="best"></p><button class="main" id="again">Next chapter</button><button class="main dim" id="toMenu">Menu</button><p id="endWait">Waiting for the owner…</p></div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
 <script type="module" src="game.js"></script>

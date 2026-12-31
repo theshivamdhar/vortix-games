@@ -5,30 +5,35 @@ import { PEOPLE, STORY, chapter, goalOf, RANKS, rankOf } from './story.js';
 import { buildLand } from './land.js';
 import { makeVan } from './van.js';
 import { makeEffects, makeRope } from './effects.js';
-import { person, pose, thing, roadThing, group, box, mat, tagSprite, cleanLook, STEEL, GLOW, SUITS, SKINS, HATS, FACES, add, tube, bake } from './parts.js';
-import { targets, SPOT, HOME, SEAT, SEATS, TALL, FOOD, TOOLS, NAMES, TEST, SHAKE, LOOK, inside } from './layout.js';
-import { STOPS, PUMPS, SHOP, LENGTH, TRAILS, FORK, JOIN } from './world.js';
+import { thing, roadThing, group, box, mat, tagSprite, STEEL, GLOW, add, tube, bake } from './parts.js';
+import { person, pose, cleanLook, SUITS, SKINS, HATS, FACES } from './people.js';
+import { targets, SPOT, HOME, SEAT, SEATS, SOLIDS, WINCH, TALL, FOOD, TOOLS, NAMES, SUP, JOBS, TEST, SHAKE, LOOK, inside } from './layout.js';
+import { YARD, STOPS, PUMPS, SHOP, LENGTH, TRAILS, FORK, JOIN } from './world.js';
 import { makeVoice } from './voice.js';
 import { melt } from './scenery.js';
 import { newBody, walk, eyes, toWorld } from './walk.js';
 import { wake, play, ambience, setVolume, setMusic, songName } from './sound.js';
 import { miniGame } from './mini.js';
+import { makePost } from './post.js';
 import { hostRoom, joinRoom } from './net.js';
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const saved = (() => { try { return JSON.parse(localStorage.blueBatch || '{}'); } catch { return {}; } })();
-const my = { name: '', suit: Math.floor(Math.random() * SUITS.length), skin: 0, hat: Math.floor(Math.random() * 6), face: 0, sense: 1, volume: 0.8, music: 0.7, trip: 1, earned: 0, bank: 0, trips: 0, wins: 0, bags: 0, ...saved };
+const my = { name: '', suit: Math.floor(Math.random() * 7), skin: 0, hat: 7, face: 0, sense: 1, volume: 0.8, music: 0.7, trip: 1, earned: 0, bank: 0, trips: 0, wins: 0, bags: 0, camW: 0, camD: 0, gfx: 'auto', own2: [], ...saved };
+my.stars ??= my.wins * 3; my.spent ??= Object.values(my.up || {}).reduce((a, l) => a + l * (l + 1), 0); my.stars = Math.max(my.stars, my.spent); // stars buy parts for the RV
 const save = () => { try { localStorage.blueBatch = JSON.stringify(my); } catch { /* private window */ } };
 
 // ---------- the picture ----------
 const renderer = new THREE.WebGLRenderer({ canvas: $('game'), antialias: true, powerPreference: 'high-performance' });
 let sharp = Math.min(devicePixelRatio, 1.5);
 renderer.setPixelRatio(sharp); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.NeutralToneMapping; renderer.autoClear = false;
+const quality = () => { const f = my.gfx === 'fast', n = f ? 1024 : 2048; fancy = !f; sharp = Math.min(devicePixelRatio, f ? 0.75 : 1.5); renderer.setPixelRatio(sharp); if (sun.shadow.mapSize.x !== n) { sun.shadow.mapSize.set(n, n); sun.shadow.map?.dispose(); sun.shadow.map = null; } resize(); };
+const post = makePost(renderer); let fancy = true, tick = 0; // fancy: with the soft shadows and the glow of post.js
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(74, 1, 0.05, 1500); scene.add(camera);
 const sun = new THREE.DirectionalLight(0xffffff, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 140 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; scene.add(sun, sun.target);
 const beams = [-1, 1].map((s) => { const l = new THREE.SpotLight(0xfff1cc, 0, 70, 0.5, 0.6, 1.1); l.position.set(s * 1.4, 0.35, -7.3); l.target.position.set(s * 1.8, -1.6, -24); return l; });
 const van = makeVan(); scene.add(van.group); for (const l of beams) van.group.add(l, l.target);
-const fx = makeEffects(scene), hose = makeRope(scene, 0x17181c, {}, 0.032);
+const fx = makeEffects(scene), hose = makeRope(scene, 0x17181c, {}, 0.032), rope = makeRope(scene);
 const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect < 1 ? 88 : 74; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
@@ -48,13 +53,15 @@ const dentists = [-0.42, 0.42].map((x, i) => { const p = person({ suit: 7 % SUIT
 const plum = person({ suit: 5, skin: 1, hat: 3, face: 3 }); plum.visible = false; van.group.add(plum); let tailZ = 60;
 { const t = group(plum.userData.hand, 0.18, 0.02, 0); tube(0.03, 0.2, 0x17171a, 0, 0, 0, t, 0.03, Math.PI / 2); tube(0.045, 0.06, 0x3a3f48, 0, 0, -0.12, t, 0.045, Math.PI / 2); const c = add(new THREE.ConeGeometry(0.75, 3, 20, 1, true).translate(0, -1.5, 0), new THREE.MeshBasicMaterial({ color: 0xfff2b8, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide }), 0, 0, -0.14, t, Math.PI / 2); c.castShadow = c.receiveShadow = false; const star = box(0.1, 0.1, 0.02, mat(0xf2c14a, STEEL), -0.14, 0.44, -0.17, plum.userData.torso, 0.02); star.rotation.z = 0.78; }
 const arrow = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), new THREE.MeshBasicMaterial({ color: 0xffd23f, depthTest: false, transparent: true, toneMapped: false })); arrow.renderOrder = 9; arrow.scale.y = 1.5; scene.add(arrow);
-const mine = person(my, true); scene.add(mine); // nobody sees your own body, but it has a shadow
+const spot = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), new THREE.MeshBasicMaterial({ color: 0x35c8ff, depthTest: false, transparent: true, toneMapped: false })); spot.renderOrder = 9; spot.visible = false; scene.add(spot); // from outside your head: what E will do
+const mine = person(my, true); scene.add(mine); // in first person nobody sees your own body, but it has a shadow
+let self = null; // your own body, for the other cameras
 const driverBody = group(van.group); let driverMe = null;
 
 // the character next to the menu
 const stage = new THREE.Scene(), stageCam = new THREE.PerspectiveCamera(30, 1, 0.1, 20); stageCam.position.set(0, 1.35, 5.1); stageCam.lookAt(0, 1.03, 0);
 stage.add(new THREE.HemisphereLight(0xdff2ff, 0x59402a, 2.6)); { const l = new THREE.DirectionalLight(0xffffff, 3); l.position.set(2, 4, 4); stage.add(l); }
-let model = null; const redress = () => { if (model) stage.remove(model); model = person(my); model.rotation.y = Math.PI; stage.add(model); dressHands(); if (driverMe) { driverBody.remove(driverMe); driverMe = null; } };
+let model = null; const trial = {}; const redress = () => { if (model) stage.remove(model); model = person({ ...my, ...trial }); model.rotation.y = Math.PI; stage.add(model); dressHands(); if (driverMe) { driverBody.remove(driverMe); driverMe = null; } if (self) { self.removeFromParent(); self = null; } };
 
 // ---------- state ----------
 let R = null, sim = null, S = null, land = null, landKey = '', room = null, host = true, myId = 0, lobby = [], running = false, demo = true, left = 0, me = newBody(), aim = null, goal = null, time = 0, sentAt = 0, paused = false;
@@ -66,7 +73,9 @@ async function prepare(seed, biome) { // the land of a trip
   const next = await buildLand(renderer, seed, biome); if (landKey !== key) return next.free();
   land?.free(); land = next; scene.add(land.group); const k = land.sky;
   scene.background = scene.environment = null; scene.background = k.texture; scene.environment = k.env; scene.environmentIntensity = k.light * 1.08; scene.fog = new THREE.Fog(k.fog, 120, 780); sun.color.set(k.sun); sun.intensity = k.power * 0.82; renderer.toneMappingExposure = k.exposure;
-  for (const l of beams) l.intensity = land.world.biome.dark ? 260 : 0; for (const l of van.lamps) l.intensity = land.world.biome.dark ? 8 : 9;
+  for (const l of beams) { l.intensity = land.world.biome.dark ? 260 : 0; l.visible = !!land.world.biome.dark; }
+  { const l = land.lamp, t = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); for (const on of [true, false]) { l.visible = on; renderer.compile(scene, camera); } renderer.setRenderTarget(t); } // both kinds of picture are prepared now, not in the middle of the drive
+  for (const l of van.lamps) l.intensity = land.world.biome.dark ? 8 : 9;
 }
 let lastTail = null;
 const bubbleSprite = (t) => { const c = document.createElement('canvas'), q = c.getContext('2d'); q.font = '800 44px system-ui'; const w = Math.min(900, q.measureText(t).width + 60); c.width = w; c.height = 104; q.font = '800 44px system-ui'; q.fillStyle = '#fffdf4'; q.beginPath(); q.roundRect(2, 2, w - 4, 76, 30); q.fill(); q.beginPath(); q.moveTo(w / 2 - 14, 76); q.lineTo(w / 2, 102); q.lineTo(w / 2 + 14, 76); q.fill(); q.fillStyle = '#17202a'; q.textAlign = 'center'; q.fillText(t, w / 2, 55, w - 40); const m = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: m, transparent: true, depthTest: false, toneMapped: false })); s.renderOrder = 8; s.scale.set(w / 330, 104 / 330, 1); return s; };
@@ -74,7 +83,7 @@ const lampOf = () => (land?.world.biome.dark ? 8 : 9);
 function clean() { for (const m of [people, things, propMesh]) { for (const o of m.values()) (o.g || o).removeFromParent(); m.clear(); } for (const b of crates) b.removeFromParent(); crates.length = 0; mini = null; tailZ = 60; roadProps.clear(); snaps.length = 0; S = null; aim = goal = null; }
 function begin(seed, players, wanted) { // the owner starts a trip
   sim?.free(); clean(); me = newBody(); left = 0;
-  sim = createSim(R, players, seed, wanted ?? (demo ? undefined : chapter(picked).map), demo ? {} : { trip: picked, up: my.up || {}, own: my.own || [] }); prepare(sim.seed, sim.biome);
+  sim = createSim(R, players, seed, wanted ?? (demo ? undefined : chapter(picked).map), demo ? {} : { trip: picked, up: bestParts(), own: my.own || [] }); prepare(sim.seed, sim.biome);
 }
 async function startDemo() { running = false; demo = true; begin(Math.floor(Math.random() * 1e9), [{ id: 0, name: '' }]); sim.land.troubles.length = 0; }
 
@@ -85,8 +94,8 @@ const locked = () => document.pointerLockElement === $('game');
 const lock = () => { if (!touch) try { $('game').requestPointerLock()?.catch?.(() => {}); } catch { /* not allowed right now */ } };
 const act = (a, more = {}) => { if (host) doIt(0, { a, ...more }); else room?.send({ type: 'do', a, ...more }); };
 function doIt(id, m) { if (!sim || !running) return; const d = Array.isArray(m.dir) && m.dir.length === 3 ? m.dir.map((v) => clamp(Number(v) || 0, -1, 1)) : undefined; if (m.a === 'use') sim.use(id, String(m.id)); if (m.a === 'mini') sim.mini(id, String(m.id), Number(m.score)); if (m.a === 'shift') sim.shift(id, { to: m.to, by: m.by }); if (m.a === 'song') sim.radio++; if (m.a === 'answer') sim.answer(id, Number(m.n)); if (m.a === 'emote') sim.emote(id, Number(m.n)); if (m.a === 'throw') sim.throw(id, Number(m.power) || 0, d); if (m.a === 'horn') sim.horn(id); if (m.a === 'rescue') sim.rescue(id); }
-const facing = () => camera.getWorldDirection(new THREE.Vector3()).toArray();
-const holding = () => S?.items.find((i) => i.by === myId)?.kind || (S?.hose?.by === myId ? 'nozzle' : '');
+let gaze = [0, 0, -1]; const facing = () => gaze; // where your eyes look, wherever the camera is
+const holding = () => S?.items.find((i) => i.by === myId)?.kind || (S?.hose?.by === myId ? 'nozzle' : S?.rope?.by === myId ? 'rope' : '');
 const openMini = (t) => { mini = miniGame($('mini'), t.mini, play, (score) => { mini = null; $('mini').hidden = true; if (score !== null) act('mini', { id: t.id, score }); }); $('mini').hidden = false; using = false; };
 function press() { if (mini) return mini.down(); using = true; introT = 0; if (!S || !running || me.stun > 0) return; if (aim?.mini) return openMini(aim); if (!aim && me.sit >= 0) { me.up = true; return; } if (aim && !aim.info && !aim.hold) { act('use', { id: aim.id }); kick = 1; } else if (!aim && holding()) act('throw', { power: 0, dir: facing() }); }
 function fire(down) {
@@ -98,7 +107,7 @@ function fire(down) {
 }
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return; if (['Space', 'Tab'].includes(e.code) || e.code.startsWith('Arrow')) e.preventDefault(); if (e.repeat) return; keys.add(e.code);
-  if (!running) return; if (mini) { if (e.code === 'KeyE' || e.code === 'Space') mini.down(); if (e.code === 'KeyG' || e.code === 'KeyQ') mini.close(); return; } if (e.code === 'KeyE') press(); if (e.code === 'Space') jump = true; if (e.code === 'Tab') phone(); if (e.code === 'KeyN') act('song'); if (e.code === 'KeyV') talk(); const digit = /^Digit[1-5]$/.test(e.code) ? +e.code.slice(5) : 0; if (digit && S?.ask && S.ask.got === undefined && digit <= S.ask.a.length) { act('answer', { n: digit - 1 }); return; } if (digit && digit < 5 && S?.driver !== myId) { act('emote', { n: digit - 1 }); } if (S?.driver === myId) { if (e.code === 'KeyX') act('shift', { by: 1 }); if (e.code === 'KeyZ') act('shift', { by: -1 }); if (/^Digit[1-5]$/.test(e.code)) { const n = +e.code.slice(5); act('shift', { to: S.rv.lever === 'M' ? n : LEVER[n - 1] }); } } if (e.code === 'KeyG' || e.code === 'KeyQ') act('throw', { power: 0, dir: facing() }); if (e.code === 'KeyF') fire(true); if (e.code === 'KeyR') act('rescue'); if (e.code === 'KeyH') $('help').hidden = !$('help').hidden; if (e.code === 'KeyP') pause(true);
+  if (!running) return; if (mini) { if (e.code === 'KeyE' || e.code === 'Space') mini.down(); if (e.code === 'KeyG' || e.code === 'KeyQ') mini.close(); return; } if (e.code === 'KeyE') press(); if (e.code === 'Space') jump = true; if (e.code === 'Tab') phone(); if (e.code === 'KeyN') act('song'); if (e.code === 'KeyV') talk(); if (e.code === 'KeyC') nextCam(); const digit = /^Digit[1-5]$/.test(e.code) ? +e.code.slice(5) : 0; if (digit && S?.ask && S.ask.got === undefined && digit <= S.ask.a.length) { act('answer', { n: digit - 1 }); return; } if (digit && digit < 5 && S?.driver !== myId) { act('emote', { n: digit - 1 }); } if (S?.driver === myId) { if (e.code === 'KeyX') act('shift', { by: 1 }); if (e.code === 'KeyZ') act('shift', { by: -1 }); if (/^Digit[1-5]$/.test(e.code)) { const n = +e.code.slice(5); act('shift', { to: S.rv.lever === 'M' ? n : LEVER[n - 1] }); } } if (e.code === 'KeyG' || e.code === 'KeyQ') act('throw', { power: 0, dir: facing() }); if (e.code === 'KeyF') fire(true); if (e.code === 'KeyR') act('rescue'); if (e.code === 'KeyH') $('help').hidden = !$('help').hidden; if (e.code === 'KeyP') pause(true);
 });
 addEventListener('keyup', (e) => { keys.delete(e.code); if (mini && (e.code === 'KeyE' || e.code === 'Space')) mini.up(); if (e.code === 'KeyE') using = false; if (e.code === 'KeyF') fire(false); });
 addEventListener('wheel', (e) => { if (running && S?.driver === myId && !paused && time - wheelT > 0.16) { wheelT = time; act('shift', { by: e.deltaY < 0 ? 1 : -1 }); } }, { passive: true }); let wheelT = 0, hold1 = false;
@@ -112,7 +121,7 @@ $('game').addEventListener('pointermove', (e) => { if (look?.id !== e.pointerId 
 const letGo = (e) => { if (e.pointerType === 'mouse') { if (e.button === 0) fire(false); if (e.button === 2) using = false; } if (look?.id === e.pointerId) look = null; }; $('game').addEventListener('pointerup', letGo); $('game').addEventListener('pointercancel', letGo);
 const pad = $('pad'), nub = pad.firstElementChild, drag = (e) => { if (e.pointerId !== finger) return; const r = pad.getBoundingClientRect(), x = e.clientX - r.x - r.width / 2, z = e.clientY - r.y - r.height / 2, d = Math.hypot(x, z), k = d > 48 ? 48 / d : 1; stick.x = d > 9 ? (x * k) / 48 : 0; stick.z = d > 9 ? -(z * k) / 48 : 0; nub.style.translate = `${x * k}px ${z * k}px`; };
 pad.onpointerdown = (e) => { finger = e.pointerId; pad.setPointerCapture(finger); drag(e); }; pad.onpointermove = drag; pad.onpointerup = pad.onpointercancel = () => { finger = null; stick.x = stick.z = 0; nub.style.translate = '0 0'; };
-$('bUse').onpointerdown = press; $('bUse').onpointerup = $('bUse').onpointercancel = () => { mini?.up(); using = false; }; $('bAct').onpointerdown = () => fire(true); $('bAct').onpointerup = $('bAct').onpointercancel = () => fire(false); $('bJump').onpointerdown = () => { jump = hold1 = true; }; $('bJump').onpointerup = $('bJump').onpointercancel = () => (hold1 = false); $('mini').onpointerdown = () => mini?.down(); $('mini').onpointerup = () => mini?.up(); $('bPhone').onclick = () => phone(); $('bPause').onclick = () => pause(true);
+$('bUse').onpointerdown = press; $('bUse').onpointerup = $('bUse').onpointercancel = () => { mini?.up(); using = false; }; $('bAct').onpointerdown = () => fire(true); $('bAct').onpointerup = $('bAct').onpointercancel = () => fire(false); $('bJump').onpointerdown = () => { jump = hold1 = true; }; $('bJump').onpointerup = $('bJump').onpointercancel = () => (hold1 = false); $('mini').onpointerdown = () => mini?.down(); $('mini').onpointerup = () => mini?.up(); $('bPhone').onclick = () => phone(); $('bPause').onclick = () => pause(true); $('bCam').onclick = () => nextCam();
 const phone = () => { $('phone').hidden = !$('phone').hidden; hud.slow = 0; };
 for (const k of LEVER) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => act('shift', { to: k }); $('gears').append(b); }
 function pause(on) { if (on && !running) return; if (on) mini?.close(); paused = on; $('pause').hidden = !on; if (on) { keys.clear(); using = false; charge = -1; if (locked()) document.exitPointerLock(); } else lock(); }
@@ -123,11 +132,12 @@ const voice = makeVoice(() => voiceShow()); function voiceShow() { const s = voi
 function talk() { if (!room) return; wake(); voice.toggle(); }
 $('vBtn').onclick = talk; $('vBtn2').onclick = talk;
 const tellRoom = () => { const peers = room.peers(); voice.link(room.peer, 0); voice.room(peers); room.send({ type: 'lobby', players: lobby, peers }); };
-const inputs = new Map(), myName = () => $('name').value.trim().slice(0, 10) || `Cook ${myId + 1}`, mySelf = () => ({ id: myId, name: myName(), look: cleanLook(my), money: purse(), bank: my.bank || 0 });
+const inputs = new Map(), myName = () => $('name').value.trim().slice(0, 10) || `Cook ${myId + 1}`, mySelf = () => ({ id: myId, name: myName(), look: cleanLook(my), money: purse(), bank: my.bank || 0, up: my.up || {} });
+const cleanUp = (u) => Object.fromEntries(PARTS.map(([k]) => [k, clamp(Math.floor(Number(u?.[k]) || 0), 0, 4)])), bestParts = () => { const o = {}; for (const u of [my.up, ...lobby.map((p) => p.up)]) for (const [k, l] of Object.entries(cleanUp(u))) o[k] = Math.max(o[k] || 0, l); return o; }; // friends bring their upgrades along: the best of each part counts
 const purse = () => Math.max(100, Math.floor(my.pocket ?? 150)); // you never start a trip with an empty pocket
 const show = (id) => { for (const p of ['menu', 'lobby', 'end']) $(p).hidden = p !== id; $('hud').hidden = !running; $('stage').hidden = running || id === 'end' || !id; document.body.classList.toggle('playing', running); if (id === 'menu') menu(); $('vBtn2').hidden = !room; };
 function intro(trip, n, biome) { const c = chapter(trip); text('introN', trip > STORY.length ? 'THE LEGEND GOES ON' : `CHAPTER ${trip}`); text('introT', c.name); text('introP', c.text); text('introG', `${goalOf(trip, n)} bags${c.pure ? ` · at least ${c.pure}% pure` : ''} · 10 minutes`); introT = 9; $('phone').hidden = true; clearTimeout(intro.t); $('help').hidden = true; intro.t = setTimeout(() => { $('help').hidden = false; intro.t = setTimeout(() => ($('help').hidden = true), 14000); }, 9000); }
-const roster = () => $('players').replaceChildren(...lobby.map((p) => { const li = document.createElement('li'), dot = document.createElement('i'); dot.style.background = `#${SUITS[cleanLook(p.look).suit].toString(16).padStart(6, '0')}`; li.append(dot, p.name); return li; }));
+const roster = () => { const u = bestParts(), l = PARTS.filter(([k]) => u[k]).map(([k, n]) => `${n} ${'●'.repeat(u[k])}`).join(' · '); text('crewRV', lobby.length > 1 && l ? `Your RV, best parts of everybody: ${l}` : ''); $('players').replaceChildren(...lobby.map((p) => { const li = document.createElement('li'), dot = document.createElement('i'); dot.style.background = `#${SUITS[cleanLook(p.look).suit].toString(16).padStart(6, '0')}`; li.append(dot, p.name); return li; })); };
 function start() { if (room) room.open = false; inputs.clear(); demo = false; lobby = lobby.map((p) => (p.id === myId ? mySelf() : p)); begin(undefined, lobby.map((p) => ({ ...p }))); running = true; show(null); const all = sim.out(1, true); if (room) room.send({ ...all, type: 'start' }); intro(picked, lobby.length); lock(); }
 function fail(text) { voice.off(); room = null; host = true; myId = 0; startDemo(); $('note').textContent = text; show('menu'); if (locked()) document.exitPointerLock(); }
 const enter = () => { wake(); my.name = $('name').value.trim(); save(); };
@@ -136,7 +146,7 @@ $('host').onclick = () => {
   if (!R) return; enter(); host = true; myId = 0; $('note').textContent = 'Opening a room…';
   room = hostRoom({
     ready: (code) => { lobby = [mySelf()]; $('roomCode').textContent = code; $('start').hidden = false; $('wait').hidden = true; $('again').hidden = false; $('endWait').hidden = true; $('note').textContent = ''; roster(); show('lobby'); }, fail,
-    join: (id, m) => { lobby.push({ id, name: String(m.name || `Cook ${id + 1}`).slice(0, 10), look: cleanLook(m.look), money: Number(m.money) || 0, bank: Number(m.bank) || 0 }); roster(); tellRoom(); },
+    join: (id, m) => { lobby.push({ id, name: String(m.name || `Cook ${id + 1}`).slice(0, 10), look: cleanLook(m.look), money: Number(m.money) || 0, bank: Number(m.bank) || 0, up: cleanUp(m.up) }); roster(); tellRoom(); },
     leave: (id) => { lobby = lobby.filter((p) => p.id !== id); if (running) sim?.leave(id); roster(); tellRoom(); },
     data: (id, m, join) => { if (m.type === 'hello' && !lobby.some((p) => p.id === id)) join(id, m); if (m.type === 'tell' && running && Array.isArray(m.p)) sim?.tell(id, m); if (m.type === 'do') doIt(id, m); if (m.type === 'purse') { const p = lobby.find((q) => q.id === id); if (p) { p.money = Number(m.money) || 0; p.bank = Number(m.bank) || 0; } } },
   });
@@ -145,7 +155,7 @@ $('joinForm').onsubmit = (e) => {
   e.preventDefault(); const code = $('code').value.trim().toUpperCase(); if (code.length !== 5) return ($('note').textContent = 'A room code has 5 letters.');
   enter(); host = false; $('note').textContent = 'Joining…';
   room = joinRoom(code, { fail, gone: () => fail('The room owner left.'), data: (m) => {
-    if (m.type === 'welcome') { myId = m.id; const { name, look: l, money, bank } = mySelf(); room.send({ type: 'hello', name, look: l, money, bank }); $('roomCode').textContent = code; $('start').hidden = true; $('wait').hidden = false; $('again').hidden = true; $('endWait').hidden = false; $('note').textContent = ''; show('lobby'); }
+    if (m.type === 'welcome') { myId = m.id; const { name, look: l, money, bank, up } = mySelf(); room.send({ type: 'hello', name, look: l, money, bank, up }); $('roomCode').textContent = code; $('start').hidden = true; $('wait').hidden = false; $('again').hidden = true; $('endWait').hidden = false; $('note').textContent = ''; show('lobby'); }
     if (m.type === 'lobby') { lobby = m.players; roster(); voice.link(room.peer, myId); voice.room(m.peers); }
     if (m.type === 'start') { sim?.free(); sim = null; clean(); me = newBody(); demo = false; running = true; prepare(m.seed, m.biome); show(null); intro(m.trip, m.players.length); lock(); }
     if (m.type === 'start' || m.type === 'state') { if (demo) return; const q = m.players.find((p) => p.id === myId); if (m.type === 'start' && q) { me.p = [...q.p]; me.tele = q.tele; me.knocks = q.knock.n; } snaps.push(m); if (snaps.length > 12) snaps.shift(); for (const o of m.props) roadProps.set(o.i, o); for (const i of m.gone) roadProps.delete(i); for (const n of m.events || []) hear(n); if (m.over && running) finish(m.over); }
@@ -156,9 +166,9 @@ function finish(o) {
   running = false; paused = false; mini = null; $('mini').hidden = $('pause').hidden = true; if (locked()) document.exitPointerLock();
   $('endTitle').textContent = o.gone ? 'THE BUYER LEFT' : !o.won ? 'NOT WHAT SHE ORDERED' : o.late ? 'LATE, BUT DEAL!' : 'DEAL!'; $('stars').textContent = '★★★'.slice(0, o.stars) + '☆☆☆'.slice(0, 3 - o.stars); $('money').textContent = cash(o.money);
   $('endText').textContent = o.why || `${o.chapter}: ${o.boxes} bags, ${o.purity}% pure`; $('bill').replaceChildren(...o.bill.map(([k, v]) => row(k, cash(v))));
-  const cut = o.split?.find((p) => p.id === myId) || { share: 0, pocket: purse(), bank: my.bank || 0, made: 0, bags: 0 }, before = rankOf(my.earned).name; my.bank = cut.bank; my.pocket = cut.pocket; my.earned += cut.share + Math.max(0, cut.made); my.trips++; my.bags += cut.bags; my.pure = Math.max(my.pure || 0, o.boxes ? o.purity : 0); if (o.won) { my.wins++; if (o.trip === my.trip) my.trip++; if (host) picked = o.trip + 1; }
+  my.stars += o.stars; const cut = o.split?.find((p) => p.id === myId) || { share: 0, pocket: purse(), bank: my.bank || 0, made: 0, bags: 0 }, before = rankOf(my.earned).name; my.bank = cut.bank; my.pocket = cut.pocket; my.earned += cut.share + Math.max(0, cut.made); my.trips++; my.bags += cut.bags; my.pure = Math.max(my.pure || 0, o.boxes ? o.purity : 0); if (o.won) { my.wins++; if (o.trip === my.trip) my.trip++; if (host) picked = o.trip + 1; }
   $('split').replaceChildren(...(o.split || []).map((p) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'), i = document.createElement('i'); a.textContent = p.name; b.textContent = `+${cash(p.share)}`; i.textContent = `pocket ${cash(p.pocket)}`; if (p.id === myId) li.className = 'me'; li.append(a, i, b); return li; }));
-  $('splitName').textContent = (o.split?.length || 1) > 1 ? `SPLIT BETWEEN ${o.split.length}` : 'YOUR PAY'; const now = rankOf(my.earned); $('account').textContent = `Your account: ${cash(my.bank)}${now.name !== before ? ` · NEW RANK: ${now.name}!` : ''}`;
+  $('splitName').textContent = (o.split?.length || 1) > 1 ? `SPLIT BETWEEN ${o.split.length}` : 'YOUR PAY'; const now = rankOf(my.earned); $('account').textContent = `+${'★'.repeat(o.stars) || '0 ★'} for the RV · Your account: ${cash(my.bank)}${now.name !== before ? ` · NEW RANK: ${now.name}!` : ''}`;
   if (host && S?.own) my.own = S.own.filter((k) => k === 'disco' || k === 'bobble'); if (o.money > (my.best || 0)) my.best = o.money; save(); garage(); $('again').textContent = o.won && host ? `Next: ${chapter(picked).name}` : 'Try again';
   $('awards').replaceChildren(...o.awards.map((t) => Object.assign(document.createElement('li'), { textContent: t }))); $('best').textContent = `Your best trip: ${cash(my.best || 0)}`; show('end'); play(o.won ? 'cash' : 'fail');
 }
@@ -174,16 +184,18 @@ function menu() {
 for (const b of $('tabs').children) b.onclick = () => { for (const o of $('tabs').children) { o.classList.toggle('on', o === b); $(`t-${o.dataset.t}`).hidden = o !== b; } menu(); }; $('tabs').firstElementChild.classList.add('on');
 
 const cash = (n) => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('en')}`;
-// the wardrobe
-const dress = (k, list, by) => { my[k] = (((my[k] | 0) + by) % list.length + list.length) % list.length; save(); redress(); };
+// the wardrobe. Some things cost money: that is what your own account is for
+const PRICE = { suit8: 2500, suit9: 4000, suit10: 9000, hat8: 3000, hat9: 5000, hat10: 25000 };
+const dress = (k, list, by) => { const n = ((((trial[k] ?? my[k]) | 0) + by) % list.length + list.length) % list.length, id = k + n; if (PRICE[id] && !my.own2.includes(id)) trial[k] = n; else { delete trial[k]; my[k] = n; save(); } redress(); pay(); };
+function pay() { const l = Object.entries(trial).map(([k, n]) => [k, n, PRICE[k + n]]), b = $('buyLook'); b.hidden = !l.length; if (!l.length) return; const [k, n, price] = l[0]; b.disabled = (my.bank || 0) < price; b.textContent = b.disabled ? `This ${k} costs ${cash(price)}. You have ${cash(my.bank)}` : `Buy this ${k} for ${cash(price)}`; b.onclick = () => { my.bank -= price; my.own2.push(k + n); my[k] = n; delete trial[k]; save(); wake(); play('cash'); redress(); pay(); menu(); }; }
 for (const [k, list] of [['suit', SUITS], ['skin', SKINS], ['hat', HATS], ['face', FACES]]) { const row = document.createElement('div'), a = document.createElement('button'), b = document.createElement('button'), l = document.createElement('span'); a.textContent = '‹'; b.textContent = '›'; l.textContent = k; a.ariaLabel = `previous ${k}`; b.ariaLabel = `next ${k}`; a.onclick = () => dress(k, list, -1); b.onclick = () => dress(k, list, 1); row.append(a, l, b); $('wardrobe').append(row); }
-$('name').value = my.name; $('sense').value = my.sense; $('volume').value = my.volume; $('sense').oninput = () => { my.sense = +$('sense').value; save(); }; $('volume').oninput = () => { my.volume = +$('volume').value; setVolume(my.volume); save(); }; setVolume(my.volume); $('music').value = my.music; $('music').oninput = () => { my.music = +$('music').value; setMusic(my.music); save(); }; setMusic(my.music); $('name').oninput = () => { my.name = $('name').value.trim(); save(); text('plN', my.name || 'New cook'); };
+$('gfx').value = my.gfx; $('gfx').onchange = () => { my.gfx = $('gfx').value; quality(); save(); }; quality(); $('name').value = my.name; $('sense').value = my.sense; $('volume').value = my.volume; $('sense').oninput = () => { my.sense = +$('sense').value; save(); }; $('volume').oninput = () => { my.volume = +$('volume').value; setVolume(my.volume); save(); }; setVolume(my.volume); $('music').value = my.music; $('music').oninput = () => { my.music = +$('music').value; setMusic(my.music); save(); }; setMusic(my.music); $('name').oninput = () => { my.name = $('name').value.trim(); save(); text('plN', my.name || 'New cook'); };
 
-// what you earn buys a better RV; in a room the RV of the owner counts
+// the RV belongs to the crew, so nobody pays for it with money: every trip gives stars, and stars buy parts. In a room everybody brings their parts along
 const PARTS = [['burner', 'Burner', 'cooks faster'], ['freezer', 'Freezer', 'slabs freeze faster'], ['engine', 'Engine', 'pulls harder uphill'], ['tyres', 'Tyres', 'more grip on the trail']];
 function garage() {
-  my.up ||= {}; for (const el of document.querySelectorAll('.garage')) {
-    el.replaceChildren(...PARTS.map(([k, name, what]) => { const l = my.up[k] || 0, price = 3000 * (l + 1), b = document.createElement('button'), t = document.createElement('b'), i = document.createElement('i'), c = document.createElement('span'); t.textContent = `${name} ${'●'.repeat(l)}${'○'.repeat(4 - l)}`; i.textContent = what; c.textContent = l >= 4 ? 'MAX' : `$${price.toLocaleString('en')}`; b.append(t, i, c); b.disabled = l >= 4 || (my.bank || 0) < price; b.onclick = () => { my.bank -= price; my.up[k] = l + 1; save(); if (!host) room?.send({ type: 'purse', money: purse(), bank: my.bank }); menu(); wake(); play('cash'); }; return b; }));
+  my.up ||= {}; const free = my.stars - my.spent; text('starsT', `${free} ★ to spend`); for (const el of document.querySelectorAll('.garage')) {
+    el.replaceChildren(...PARTS.map(([k, name, what]) => { const l = my.up[k] || 0, price = 2 * (l + 1), b = document.createElement('button'), t = document.createElement('b'), i = document.createElement('i'), c = document.createElement('span'); t.textContent = `${name} ${'●'.repeat(l)}${'○'.repeat(4 - l)}`; i.textContent = what; c.textContent = l >= 4 ? 'MAX' : `${price} ★`; b.append(t, i, c); b.disabled = l >= 4 || free < price; b.onclick = () => { my.spent += price; my.up[k] = l + 1; save(); menu(); wake(); play('cash'); }; return b; }));
   }
 }
 
@@ -193,14 +205,16 @@ function nextStep() {
   const hold = holding(), t = S.trouble, P = S.pot, rv = S.rv, still = Math.abs(rv.speed) < 1.2, deal = S.deal, name = (k) => NAMES[k].toLowerCase(), wheel = S.driver === myId;
   const tool = (k, id, text) => { if (hold === k) return { id, text }; if (hold) return HOME[hold] ? { id: hold, text: `Put the ${name(hold)} away (G drops it)` } : { text: `Drop the ${name(hold)} (G), then get the ${name(k)}` }; const it = S.items.find((i) => i.kind === k); return { item: it, text: it && it.by !== null ? `Someone has the ${name(k)}` : `Get the ${name(k)}` }; };
   const yard = land.world.yardOf(...(me.f ? [rv.p[0], rv.p[2]] : [me.p[0], me.p[2]])), nextStop = STOPS.find((q) => q > rv.s - 6), side = nextStop && land.world.stops[STOPS.indexOf(nextStop)].side > 0 ? 'right' : 'left', pump = yard && { at: yard.out(PUMPS[0][0], 1.4, PUMPS[0][1]) };
+  const jobs = !S.solo && S.players.length > 1 ? S.jobs?.[myId] : null, has = (j) => !jobs || jobs.includes(j), others = (list) => S.items.some((i) => list.includes(i.kind) && i.by !== null && i.by !== myId);
   const forkSide = land.world.forkDir > 0 ? ['right', 'left'] : ['left', 'right'], hideAt = land.world.hide, gapH = hideAt.s - rv.s;
   const bad = S.raid ? S.raid.checks.filter((q) => !q[1]).map((q) => q[0]) : [];
   if (wheel) {
     if (deal.step !== 'come') return { text: rv.lever === 'P' ? 'Parked! Leave the wheel (E) and do the deal' : 'Put it in P, then leave the wheel (E)' };
+    if (t?.kind === 'mud') return { text: t.step ? 'Hold W! The winch pulls you out' : S.solo ? 'Stuck! Leave the wheel (E) and use the winch in front' : 'Stuck! Your crew hooks up the winch' };
     if (t) return { text: still ? (S.solo ? 'Leave the wheel (E) and fix it' : 'Wait, your crew is fixing it') : 'STOP the RV!' };
     if (S.raid) return { text: S.raid.look ? S.ask ? 'Answer Inspector Plum: 1, 2 or 3' : 'Smile. Do not touch anything.' : still ? 'Good. Now stand still' : 'POLICE! Pull over to the right and stop (S)' };
-    const atPump = land.world.onYard(rv.p[0], rv.p[2]);
-    if (atPump && S.fuel < 0.9 && !S.chase) return { text: still ? (S.solo ? 'Leave the wheel (E) and fill the tank' : 'Wait here while your crew fills up') : 'Stop next to the pumps' };
+    const atPump = land.world.onYard(rv.p[0], rv.p[2]), beside = yard && Math.hypot(...yard.into(rv.p[0], rv.p[2]).map((v, i) => v - [13, 0][i])) < 12.5;
+    if (atPump && S.fuel < 0.9 && !S.chase) return { text: !beside ? 'Drive right up to the pumps' : still ? (S.solo ? 'Leave the wheel (E) and fill the tank' : 'Wait here while your crew fills up') : 'Stop next to the pumps' };
     if (rv.lever === 'P' || rv.lever === 'N') return { text: `You are in ${rv.lever}. Move the lever to D (X, or the mouse wheel)` };
     if (rv.lever === 'R') return { text: 'Reverse. X twice brings you back to D' };
     if (S.chase) return { text: `LOSE THEM! Stay above ${Math.ceil(S.chase.speed * 3.6)} km/h` };
@@ -213,49 +227,103 @@ function nextStep() {
     if (rv.s > LENGTH - 200) return { text: 'Stop at the lights, that is the buyer' };
     return { text: rv.trail ? `Mountain trail · slow over the bumps${rv.lever === 'D' ? ', M for steep hills' : ''}` : `Drive to the buyer · ${Math.max(0.1, Math.round((LENGTH - rv.s) / 100) / 10)} km` };
   }
-  if (P.fire) return tool('ext', 'pot', 'Spray the fire! (hold)');
+  if (P.fire && (has('cook') || hold === 'ext' || !others(['ext']))) return tool('ext', 'pot', 'Spray the fire! (hold)');
   if (S.raid) {
-    if (S.panel) return { id: 'panel', text: 'POLICE! Close the secret panel' }; if (P.heat) return { id: 'knob', text: 'POLICE! Turn the stove off' };
+    if (S.panel && has('pack')) return { id: 'panel', text: 'POLICE! Close the bookshelf' }; if (P.heat && has('cook')) return { id: 'knob', text: 'POLICE! Turn the stove off' };
     if (S.players.find((p) => p.id === myId)?.mask) return { id: 'mask', text: 'Take off the gas mask' };
     const free = [1, 2, 0].find((i) => !S.players.some((p) => p.sit === i)); if (me.sit < 0) return { id: `sit${free ?? 1}`, text: 'Sit down and act natural' };
     if (S.ask) return { text: 'Answer Inspector Plum: press 1, 2 or 3' };
     return { text: bad.length ? `Still wrong: ${bad[0].toLowerCase()}` : S.raid.look ? 'Smile. Do not move.' : 'Good. Stay in your seat' };
   }
-  if (P.psi > 0.62) return { id: 'valve', text: 'Pressure! Open the red valve' };
+  if (P.psi > 0.62 && has('cook')) return { id: 'valve', text: 'Pressure! Open the red valve' };
   if (deal.step === 'hand') return hold === 'duffel' ? { ...buyerAt(), text: 'Give the duffel bag to Mama Okra' } : { item: S.items.find((i) => i.kind === 'duffel' && i.by === null), text: S.items.some((i) => i.kind === 'duffel' && i.by !== null) ? 'Go outside to the deal' : 'Pick up the duffel bag' };
   if (deal.step === 'test') return { at: null, text: 'Watch the table: her chemist tests your Blue' }; if (deal.step === 'shake' || deal.step === 'done') return { text: 'Deal!' };
   if (deal.step === 'offer') return { ...buyerAt(), text: me.f ? 'Go outside and shake hands' : deal.pushed ? 'Shake hands on it' : 'Shake hands, or ask the bookkeeper for more' };
-  if (t && still && t.kind === 'tire') { const n = `Wheel ${t.step + 1}/6 · `, go = (text) => ({ id: 'wheel', text: n + text }), get = (k, text) => { const q = tool(k, 'wheel', text); return { ...q, text: n + q.text }; };
+  if (t?.kind === 'mud') {
+    if (hold === 'rope') return { at: [land.world.mud.post[0], land.world.mud.post[1] + 1, land.world.mud.post[2]], text: 'Pull the rope to the yellow post and hook it on' };
+    if (has('guard')) return t.step ? { id: 'hook', text: 'Front of the RV: run the winch (hold E)' } : hold ? { text: `Drop the ${name(hold)} (G), then go to the winch` } : S.rope ? { text: 'Someone has the rope' } : { id: 'hook', text: 'Outside, at the front: take the winch rope' };
+    if (t.step || !has('cook')) return { id: 'push', text: t.step ? 'Behind the RV: PUSH! (hold E)' : 'Go outside, behind the RV: get ready to push' };
+  }
+  if (t && still && t.kind === 'tire' && has('guard')) { const n = `Wheel ${t.step + 1}/6 · `, go = (text) => ({ id: 'wheel', text: n + text }), get = (k, text) => { const q = tool(k, 'wheel', text); return { ...q, text: n + q.text }; };
     if (t.step === 0) return go('outside, back left: pump the jack (hold)'); if (t.step === 1) return get('wrench', 'unscrew the 5 nuts (hold)'); if (t.step === 2) return hold && hold !== 'wrench' ? { text: `${n}drop the ${name(hold)} (G)` } : go('pull the flat wheel off'); if (t.step === 3) return hold === 'flat' ? { text: `${n}drop the flat wheel (G)` } : get('tire', 'push the spare wheel on'); if (t.step === 4) return get('wrench', 'tighten the 5 nuts (hold)'); return go('let the jack down (hold)'); }
-  if (t && still && t.kind === 'engine') return tool('water', 'hood', 'Outside, at the front: pour in the water (hold)');
+  if (t && still && t.kind === 'engine' && has('guard')) return tool('water', 'hood', 'Outside, at the front: pour in the water (hold)');
   if (hold === 'nozzle') return S.fuel < 0.995 ? { id: 'cap', text: `Red cap, left side of the RV: hold to fill · ${Math.round(S.fuel * 100)}%` } : { ...pump, text: 'Tank full! Hang up the nozzle (or G)' };
-  if (hold === 'supply') return { id: S.recipe[0], text: 'Unpack the crate at the ingredients in the RV' };
+  if (SUP.includes(hold)) { const l = toWorld(me, rv), p = v1.set(l[0] - rv.p[0], l[1] - rv.p[1], l[2] - rv.p[2]).applyQuaternion(q1.fromArray(rv.q).invert()), d = p.x > 1.5 && p.z < 2.5 ? 'side' : 'back'; return S.doors[d] ? { loc: d === 'side' ? [2, 1, -3] : [0, 1, 5.1], text: 'Bring the crate in, or throw it through the door (+$20)' } : { id: d, text: 'Open the door for the crate' }; }
   if (hold === 'chicken' && !yard) return { text: 'Click to throw the chicken, or G to drop it' };
-  if (t && still && t.kind === 'fuel') return S.can ? tool('gas', 'cap', 'Outside, left side: fill the tank (hold)') : hold ? { text: `Drop the ${name(hold)} (G), then call for fuel` } : { id: 'cap', text: 'Outside, left side: call for fuel (E)' };
-  if (S.fuse) return hold ? { text: 'Drop what you hold (G), then fix the fuses' } : { id: 'fuse', text: 'Power is out! Fuse box, back right (press E)' };
-  if (S.vent) return hold ? { text: 'Drop what you hold (G), then climb on the roof' } : (me.in ? { id: 'back', text: 'Smoke! Go out the back door' } : me.f && me.p[1] > TALL - 0.2 ? { id: 'vent', text: 'Pull out the old filter (hold)' } : { loc: [1.27, 1, 5.3], text: 'Climb the ladder to the roof' });
-  const parked = yard && (S.stop || (still && !me.f)) && Math.hypot(...yard.into(rv.p[0], rv.p[2]).map((v, i) => v - [13, 0][i])) < 13, crate = yard && S.crates.find((c) => c && Math.hypot(c[0] - rv.p[0], c[2] - rv.p[2]) < 60), low = Math.min(...FOOD.map((f) => S.stock[f])) < 3;
-  if (parked && !S.hose && S.fuel < 0.9) return { ...pump, text: hold ? `Fuel stop: drop the ${name(hold)} (G), take the nozzle` : me.f ? 'FUEL STOP! Go outside, take the nozzle' : 'Take the fuel nozzle from the pump' };
-  if (parked && crate && low) return hold ? { text: `Drop the ${name(hold)} (G), then fetch a supply crate` } : { at: [crate[0], crate[1] + 0.5, crate[2]], text: 'Fetch a supply crate from behind the shop' };
+  if (t && still && t.kind === 'fuel' && has('guard')) return S.can ? tool('gas', 'cap', 'Outside, left side: fill the tank (hold)') : hold ? { text: `Drop the ${name(hold)} (G), then call for fuel` } : { id: 'cap', text: 'Outside, left side: call for fuel (E)' };
+  if (S.fuse && has('guard')) return hold ? { text: 'Drop what you hold (G), then fix the fuses' } : { id: 'fuse', text: 'Power is out! Fuse box, back right (press E)' };
+  if (S.vent && has('guard')) return hold ? { text: 'Drop what you hold (G), then climb on the roof' } : (me.in ? { id: 'back', text: 'Smoke! Go out the back door' } : me.f && me.p[1] > TALL - 0.2 ? { id: 'vent', text: 'Pull out the old filter (hold)' } : { loc: [1.27, 1, 5.3], text: 'Climb the ladder to the roof' });
+  const parked = yard && (S.stop || (still && !me.f)) && Math.hypot(...yard.into(rv.p[0], rv.p[2]).map((v, i) => v - [13, 0][i])) < 13, around = yard ? S.crates.map((c, i) => c && Math.hypot(c[0] - rv.p[0], c[2] - rv.p[2]) < 60 && { c, i, n: S.stock[FOOD[i % 3]] }).filter(Boolean).sort((a, b) => a.n - b.n) : [], low = around.length && around[0].n < 5;
+  if (parked && !S.hose && S.fuel < 0.9 && has('guard')) return { ...pump, text: hold ? `Fuel stop: drop the ${name(hold)} (G), take the nozzle` : me.f ? 'FUEL STOP! Go outside, take the nozzle' : 'Take the fuel nozzle from the pump' };
+  if (parked && low && (has('pack') || has('guard'))) return hold ? { text: `Drop the ${name(hold)} (G), then get supplies` } : { at: around[0].c, text: `Red pickup: grab a crate of ${name(FOOD[around[0].i % 3])} (${around[0].n} left in the RV)` };
   if (yard && !me.f && still) return { at: Math.hypot(...yard.into(me.p[0], me.p[2]).map((v, i) => v - [25, 0][i])) > 6 ? yard.out(SHOP.x0 - 0.4, 1.9, 0) : null, text: 'The shop is open! Then back to the RV' };
   if (!me.in && me.sit < 0 && deal.step === 'come') return me.f && me.p[1] > TALL - 0.2 ? { loc: [1.27, 2.7, 5.2], text: 'Back down the ladder and inside' } : { loc: [0, 1, 5.3], text: t ? 'Help with the repair' : 'Back into the RV' };
   if (S.fumes > 0.42 && me.in && !S.players.find((p) => p.id === myId)?.mask) return { id: 'mask', text: 'Fumes! Put on a gas mask, or open a door' };
-  if (hold === 'box') return S.panel ? { id: 'rack', text: 'Hide the bag behind the panel' } : { id: 'panel', text: 'Open the secret panel (button beside the shelf)' };
+  if (hold === 'box') return { id: 'rack', text: 'Hide the bag behind the bookshelf' };
   if (hold === 'slab') return { id: 'table', text: S.table ? 'The table is full: finish it first (G drops)' : 'Slab on the smash table' }; if (hold === 'tray') return { id: 'cooler', text: 'Into the freezer' };
   if (TOOLS.includes(hold)) return { id: hold, text: `Hang up the ${name(hold)}` };
   const next = S.recipe[P.has.length];
+  if (jobs && FOOD.includes(hold) && hold !== next && !P.done && S.recipe.indexOf(hold) > P.has.length) return { text: `Keep it ready: ${name(next)} goes in first` };
   if (FOOD.includes(hold)) return P.done || hold !== next ? { id: hold, text: P.done ? 'Not needed now. Put it back' : `Not yet! First ${name(next)}. Put it back` } : { id: 'pot', text: `${NAMES[hold]} into the pot` };
-  const loose = S.items.find((i) => i.kind === 'box' && i.by === null && i.f); if (loose) return { item: loose, text: 'Pick up the bag' };
-  if (deal.step === 'load' && (S.rack.length >= S.goal || (S.left < 45 && S.rack.length))) return S.panel ? { id: 'rack', text: 'Take the duffel bag' } : { id: 'panel', text: 'Open the secret panel for the bags' };
-  if (P.stir) return { id: 'pot', text: 'STIR the mix' };
-  const full = P.has.length === 3; if (full && !P.done && (P.temp > 133 ? P.heat > 1 : P.heat < 2 && P.temp < 118)) return { id: 'knob', text: P.temp > 133 ? 'TOO HOT! Turn the heat down' : 'Turn the heat to medium' };
-  if (S.table?.left) return { id: 'table', text: 'Weigh a bag: exactly 100 g' }; if (S.table) return { id: 'table', text: 'SMASH the slab!' }; if (P.done && S.cool.some((c) => !c)) return { id: 'pot', text: 'Pour the batch into a tray' }; if (S.cool.some((c) => c?.t >= 1)) return { id: 'cooler', text: 'Take the frozen slab' };
-  if (!full && !P.done) { const enough = S.rack.length >= S.goal; if (S.stock[next]) return { id: next, text: `${enough ? 'Order done, extra bags pay more: ' : 'Recipe: '}${enough ? name(next) : `next is ${name(next)}`}` }; return enough ? { text: 'All bags hidden. Sit down and enjoy the ride' } : { text: nextStop && nextStop > rv.s ? `No ${name(next)} left! Crates wait at the fuel stop in ${Math.round(nextStop - rv.s)} m` : `No ${name(next)} left! Call a friend at the shelf ($150)`, id: nextStop && nextStop > rv.s ? undefined : next }; }
+  const loose = S.items.find((i) => i.kind === 'box' && i.by === null && i.f); if (loose && (has('pack') || has('guard'))) return { item: loose, text: 'Pick up the bag' };
+  if (deal.step === 'load' && (S.rack.length >= S.goal || (S.left < 45 && S.rack.length))) return { id: 'rack', text: 'Take the duffel bag from behind the bookshelf' };
+  const full = P.has.length === 3, cook = has('cook'), radio = !S.wild && !(S.scanT > 0) && S.deal.step === 'come' && { id: 'scan', text: 'Front right: listen to the police radio' };
+  if (cook && P.stir) return { id: 'pot', text: 'STIR the mix' }; if (cook && full && !P.done && !P.heat) return { id: 'knob', text: 'Turn the stove on (red knob)' };
+  if (has('pack')) { if (S.table?.left) return { id: 'table', text: 'Weigh a bag: exactly 100 g' }; if (S.table) return { id: 'table', text: 'SMASH the slab!' }; }
+  if (cook && P.done && S.cool.some((c) => !c)) return { id: 'pot', text: 'Pour the batch into a tray' }; if (has('pack') && S.cool.some((c) => c?.t >= 1)) return { id: 'cooler', text: 'Take the frozen slab' };
+  if (!cook) { // packer or lookout with a free moment
+    if (has('guard') && radio) return radio; const after = S.recipe[P.has.length + (others([next]) ? 1 : 0)]; if (has('pack') && !full && !P.done && after && S.stock[after] && !others([after])) return { id: after, text: `Help the cook: bring ${name(after)}` };
+    if (radio) return radio; return { text: has('guard') ? S.wild ? 'Quiet up here. The roof chair has the best view' : `All quiet. Next radio check in ${Math.ceil(S.scanT || 0)}s` : 'Wait for the next slab. Wave (1) or sit down' };
+  }
+  if (jobs && !full && !P.done && others([next])) return { text: `${S.players.find((p) => S.items.some((i) => i.by === p.id && i.kind === next))?.name || 'Someone'} brings the ${name(next)}` };
+  if (!full && !P.done) { const enough = S.rack.length >= S.goal; if (S.stock[next]) return { id: next, text: `${enough ? 'Order done, extra bags pay more: ' : 'Recipe: '}${enough ? name(next) : `next is ${name(next)}`}` }; return enough ? { text: 'All bags hidden. Sit down and enjoy the ride' } : { text: nextStop && nextStop > rv.s ? `No ${name(next)} left! Bones has crates at the fuel stop in ${Math.round(nextStop - rv.s)} m` : `No ${name(next)} left! Call a friend at the shelf ($150)`, id: nextStop && nextStop > rv.s ? undefined : next }; }
   if (P.done) return { id: 'cooler', text: 'Freezer is full. Wait for a slab' };
-  return { id: 'pot', text: P.psi > 0.35 ? 'Cooking… keep an eye on the pressure clock' : 'Cooking… watch the heat' };
+  if (radio && S.heat > 12 && has('guard') && P.psi < 0.35) return { ...radio, text: 'It cooks. Meanwhile: listen to the police radio' };
+  return { id: 'pot', text: P.psi > 0.35 ? 'Cooking… keep an eye on the pressure clock' : `Cooking… ${Math.round(P.cook * 100)}%` };
 }
 const spotOf = (g) => { if (!g) return null; if (g.loc) return { c: g.loc, f: 1 }; if (g.at) return { c: g.at, f: 0 }; if (g.item) return g.item.by === null ? { c: g.item.p, f: g.item.f } : null; if (g.id?.startsWith('sit')) { const p = SEATS[+g.id.slice(3)].p; return { c: [p[0], p[1] + 0.4, p[2]], f: 1 }; } const c = SPOT[g.id] || HOME[g.id]; return c ? { c, f: 1 } : null; };
 const far2 = (p) => (p[0] - S.rv.p[0]) ** 2 + (p[2] - S.rv.p[2]) ** 2;
+
+// ---------- cameras ----------
+// Walking and driving each remember their own view. You always act from your own eyes: the camera is only moved afterwards.
+const CAMS = { walk: [['', 'First person'], ['back', 'Over your shoulder'], ['top', 'From above']], drive: [['', 'Cockpit'], ['chase', 'Behind the RV'], ['far', 'Far behind'], ['nose', 'Front bumper']] };
+const atWheel = () => S?.driver === myId, camNow = () => (S?.deal.step === 'shake' && S.deal.by === myId ? '' : atWheel() ? CAMS.drive[my.camD]?.[0] || '' : CAMS.walk[my.camW]?.[0] || '');
+let note = '', noteT = 0, camK = 1, camYaw = null, wasCam = ''; const tellMe = (t, s = 2.2) => { note = t; noteT = s; };
+function nextCam() { if (!S) return; const list = atWheel() ? CAMS.drive : CAMS.walk, k = atWheel() ? 'camD' : 'camW'; my[k] = ((my[k] | 0) + 1) % list.length; save(); play('click'); tellMe(`Camera: ${list[my[k]][1]}`, 1.4); }
+const c1 = new THREE.Vector3(), c2 = new THREE.Vector3(), c3 = new THREE.Vector3(), cq = new THREE.Quaternion(), cr = new THREE.Quaternion(), UPY = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0);
+function blocked(p) { // would the camera be inside of something here?
+  const l = van.group.worldToLocal(c3.copy(p)); if (me.in && me.f && l.y < 2.05) for (const o of SOLIDS) if (l.x > o.x0 - 0.08 && l.x < o.x1 + 0.08 && l.y > o.y0 - 0.08 && l.y < o.y1 + 0.08 && l.z > o.z0 - 0.08 && l.z < o.z1 + 0.08) return true;
+  if (me.in && me.f) return Math.abs(l.x) > 1.76 || l.z > 4.86 || l.z < -4.95 || l.y > 2.38 || l.y < 0.15 || (l.x > 1.15 && l.z > 1 && l.z < 3.2 && l.y < 2.05);
+  if (inside(l.x, l.y, l.z)) return true; for (const o of SOLIDS) if (l.x > o.x0 - 0.14 && l.x < o.x1 + 0.14 && l.y > o.y0 - 0.14 && l.y < o.y1 + 0.14 && l.z > o.z0 - 0.14 && l.z < o.z1 + 0.14) return true;
+  if (p.y < land.world.ground(p.x, p.z) + 0.22) return true; const o = land.world.yardOf(p.x, p.z); if (o) { const [x, z] = o.into(p.x, p.z), y = p.y - o.y; for (const b of YARD) if (x > b.x0 - 0.14 && x < b.x1 + 0.14 && z > b.z0 - 0.14 && z < b.z1 + 0.14 && y > b.y0 - 0.14 && y < b.y1 + 0.14) return true; }
+  return false;
+}
+function placeCamera(dt, cam) {
+  const rv = S.rv; let near = 0.05; const roof = me.f && !me.in; cq.fromArray(rv.q);
+  if (cam === 'back') { // stops before a wall instead of looking through it
+    if (me.stun > 0) { camera.position.y += Math.max(0, 1.5 - me.eye); if (me.stun > 0.25) camera.rotateZ(-0.45 * Math.min(1, me.stun * 2)); } // you lie on the floor, the camera does not
+    c1.copy(camera.position); c2.set(0.68, 0.2, 2.35).applyQuaternion(camera.quaternion); let k = 0; for (let i = 1; i <= 16; i++) { c3.copy(c1).addScaledVector(c2, i / 16); if (blocked(new THREE.Vector3().copy(c3))) break; k = i / 16; }
+    camK = wasCam === cam ? Math.min(k, camK + dt * 2.2) : k; camera.position.addScaledVector(c2, camK); if (self) self.visible = self.visible && camK > 0.26;
+  } else if (cam === 'top') { // the roof is simply cut off: only what is below this height is drawn
+    const f = toWorld(me, rv), room = me.f && me.in, h = room ? 6.3 : 8.6; c1.set(0, 1, 0); if (me.f) c1.applyQuaternion(cq); camera.position.fromArray(f).addScaledVector(c1, h - (me.sit >= 0 ? 0.4 : 0)); near = room ? h - 2.06 : h - 3.25;
+    cr.setFromAxisAngle(UPY, me.yaw); camera.quaternion.copy(cr); if (me.f) camera.quaternion.premultiply(cq); camera.quaternion.multiply(cr.setFromAxisAngle(RIGHT, -Math.PI / 2)); void roof;
+  } else if (cam === 'chase' || cam === 'far') {
+    c1.set(0, 0, -1).applyQuaternion(cq); const yaw = Math.atan2(-c1.x, -c1.z); if (camYaw === null || wasCam !== cam) camYaw = yaw; camYaw += Math.atan2(Math.sin(yaw - camYaw), Math.cos(yaw - camYaw)) * Math.min(1, dt * 3.4);
+    const a = camYaw + me.yaw, [d, h] = cam === 'far' ? [21, 9.5] : [13.2, 4.7], p = c2.set(rv.p[0] + Math.sin(a) * d, rv.p[1] + h - me.pitch * 7, rv.p[2] + Math.cos(a) * d); p.y = Math.max(p.y, land.world.ground(p.x, p.z) + 1.3); camera.position.copy(p); camera.up.set(0, 1, 0); camera.lookAt(rv.p[0] - Math.sin(a) * 5, rv.p[1] + 1.4, rv.p[2] - Math.cos(a) * 5);
+  } else if (cam === 'nose') { camera.position.copy(van.group.localToWorld(c1.set(0, 0.75, -7.5))); camera.quaternion.setFromAxisAngle(UPY, me.yaw).multiply(cr.setFromAxisAngle(RIGHT, me.pitch * 0.6)).premultiply(cq); }
+  if (!['chase', 'far'].includes(cam)) camYaw = null;
+  if (Math.abs(camera.near - near) > 0.001) { camera.near = near; camera.updateProjectionMatrix(); } wasCam = cam; camera.updateMatrixWorld();
+}
+// a body on board stays between the walls, also when it lies on the floor
+function putBody(g, p) {
+  const out = (S.doors.side && p.p[2] > -3.6 && p.p[2] < -2.4) || (S.doors.back && p.p[2] > 4.2 && Math.abs(p.p[0]) < 0.7); g.position.fromArray(p.p);
+  if (p.f && !out && !(p.sit >= 0) && inside(p.p[0], p.p[1] + 0.1, p.p[2])) { const down = p.stun > 0, x = down ? 0.7 : 1.44; g.position.x = clamp(p.p[0], -x, x); g.position.z = clamp(p.p[2], down ? -3.1 : -4.8, down ? 3.4 : 4.56); if (down) { g.rotation.y = Math.cos(p.yaw) >= 0 ? 0 : Math.PI; return; } }
+  g.rotation.y = p.sit >= 0 ? SEATS[p.sit].yaw : p.yaw;
+}
+function drawSelf(dt, mineS, on) {
+  if (!self) { self = person(my); scene.add(self); } const home = me.f ? van.group : scene; if (self.parent !== home) home.add(self); self.visible = true;
+  putBody(self, { f: me.f, p: me.p, yaw: me.yaw, stun: me.stun, sit: me.sit }); pose(self, { move: me.moved, pitch: me.pitch, stun: me.stun, act: mineS.act, air: !me.ground && !me.climb, mask: mineS.mask }, dt, { seat: me.sit >= 0 ? 'crew' : false, gest: mineS.gest, hold: !!holding(), work: !!on || !!mini });
+}
 
 // ---------- drawing the trip ----------
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion(), sway = { x: 0, y: 0 }; let kick = 0, shake = 0;
@@ -272,27 +340,28 @@ function drawTrip(dt) {
     if (p.id === myId || demo) continue; let o = people.get(p.id);
     if (!o) { const g = person(p.look), l = tagSprite(p.name, '#ffe28a'); l.position.y = 2.15; g.add(l); people.set(p.id, (o = { g, f: -1, l })); }
     const parent = p.f ? van.group : scene; if (o.f !== p.f) { parent.add(o.g); o.f = p.f; }
-    const seat = p.id === S.driver, sits = !seat && p.sit >= 0; o.g.position.fromArray(p.p); o.g.rotation.y = seat ? 0 : sits ? SEATS[p.sit].yaw : p.yaw; o.l.position.y = seat || sits ? 1.7 : p.stun > 0 ? 1.1 : 2.15;
+    const seat = p.id === S.driver, sits = !seat && p.sit >= 0; if (seat) { o.g.position.fromArray(p.p); o.g.rotation.y = 0; } else putBody(o.g, p); o.l.position.y = seat || sits ? 1.7 : p.stun > 0 ? 1.1 : 2.15;
     if (o.say !== p.say) { o.say = p.say; if (o.b) { o.b.material.map.dispose(); o.b.material.dispose(); o.b.removeFromParent(); o.b = null; } if (p.say) { o.b = bubbleSprite(p.say); o.g.add(o.b); } } if (o.b) o.b.position.y = o.l.position.y + 0.36; { const v = voice.talks(p.id); if (v !== !!o.v) { o.v = v; o.l.material.color.set(v ? 0x6affa0 : 0xffffff); o.l.scale.set(v ? 1.56 : 1.3, v ? 0.31 : 0.26, 1); } if (voice.has(p.id)) voice.loud(p.id, 1 / (1 + Math.max(0, camera.position.distanceTo(o.g.getWorldPosition(v2)) - 7) * 0.05) + 0.12); }
     pose(o.g, p, dt, { seat: sits ? 'crew' : seat, gest: S.deal.step === 'shake' && S.deal.by === p.id ? 'shake' : p.gest, beat: S.deal.t, hold: S.items.some((i) => i.by === p.id) || S.hose?.by === p.id, work: !!p.on, steer: rv.steer });
     if (p.on) working(p.on, dt, p); if (p.gest === 'five' && o.gest !== 'five') fx.spray('star', o.g.localToWorld(v1.set(0.3, 1.75, -0.4)).toArray(), 7, [S.rv.v[0] * p.f, 1, S.rv.v[2] * p.f], 1.2); o.gest = p.gest;
   }
   // your own shadow, and your body at the wheel
-  mine.visible = !driving && !demo && me.sit < 0; if (mine.visible) { const w = toWorld(me, rv); mine.position.fromArray(w); mine.rotation.y = me.yaw + (me.f ? Math.atan2(-v2.set(0, 0, -1).applyQuaternion(q1.fromArray(rv.q)).x, -v2.z) : 0); pose(mine, { move: me.moved, pitch: me.pitch, stun: me.stun, act: 0, air: !me.ground }, dt, { hold: !!holding() }); }
-  if (driving && !driverMe) { driverMe = person(my); driverMe.userData.head.visible = false; driverMe.position.fromArray(SEAT); driverMe.position.z += 0.06; driverBody.add(driverMe); } driverBody.visible = driving; if (driving) driverMe.userData.head.visible = false; if (driving) pose(driverMe, { move: 0, pitch: 0, stun: 0, act: 0 }, dt, { seat: true, steer: rv.steer });
+  const cam = demo ? '' : camNow(), third = !driving && !!cam; if (self) self.visible = third && me.stun >= 0;
+  mine.visible = !driving && !demo && me.sit < 0 && !third; if (mine.visible) { const w = toWorld(me, rv); mine.position.fromArray(w); mine.rotation.y = me.yaw + (me.f ? Math.atan2(-v2.set(0, 0, -1).applyQuaternion(q1.fromArray(rv.q)).x, -v2.z) : 0); pose(mine, { move: me.moved, pitch: me.pitch, stun: me.stun, act: 0, air: !me.ground }, dt, { hold: !!holding() }); }
+  if (driving && !driverMe) { driverMe = person(my); driverMe.userData.head.visible = false; driverMe.position.fromArray(SEAT); driverMe.position.z += 0.06; driverBody.add(driverMe); } driverBody.visible = driving && cam !== 'nose'; if (driving) driverMe.userData.head.visible = !!cam; if (driving) pose(driverMe, { move: 0, pitch: 0, stun: 0, act: 0 }, dt, { seat: true, steer: rv.steer });
   if (demo && !driverMe) { driverMe = person(my); driverMe.position.fromArray(SEAT); driverBody.add(driverMe); } if (demo) { driverBody.visible = true; driverMe.userData.head.visible = true; pose(driverMe, { move: 0, pitch: 0, stun: 0, act: 0 }, dt, { seat: true, steer: rv.steer }); }
   // things
   for (const [id, o] of things) if (!S.items.some((i) => i.id === id)) { o.g.removeFromParent(); things.delete(id); }
   for (const it of S.items) {
     let o = things.get(it.id); if (!o) things.set(it.id, (o = { g: template(it.kind, thing), f: -1 }));
-    const who = it.by === null ? null : it.by === myId && !demo ? 'me' : it.by, home = who === null ? (it.f ? van.group : scene) : who === 'me' ? null : people.get(who)?.g.userData.hand;
-    o.g.visible = who !== 'me' && !(who !== null && !home); if (!o.g.visible) continue; if (o.g.parent !== home) home.add(o.g);
+    const who = it.by === null ? null : it.by === myId && !demo ? 'me' : it.by, home = who === null ? (it.f ? van.group : scene) : who === 'me' ? (third && self ? self.userData.hand : null) : people.get(who)?.g.userData.hand;
+    o.g.visible = !!home; if (!o.g.visible) continue; if (o.g.parent !== home) home.add(o.g);
     if (who === null) { o.g.position.fromArray(it.p); o.g.quaternion.fromArray(it.q); } else { o.g.position.set(0, 0, 0); o.g.rotation.set(0, 0, 0); }
   }
   // things on the road
   for (const [i, o] of propMesh) if (!roadProps.has(i)) { o.removeFromParent(); propMesh.delete(i); }
   for (const [i, o] of roadProps) { let m = propMesh.get(i); const near = far2(o.p) < 48000; if (!m) { if (!near) continue; m = template(o.kind, roadThing); scene.add(m); propMesh.set(i, m); } m.visible = near; if (near && o.kind.startsWith('rock')) { const go = Math.hypot(m.position.x - o.p[0], m.position.z - o.p[2]) / Math.max(dt, 0.001); if (go > 2 && go < 60) { if (Math.random() < dt * go * 1.6) fx.spray('dust', [o.p[0], o.p[1] - 0.4, o.p[2]], 1, [0, 0.7, 0], 0.8); if (camera.position.distanceTo(m.position) < 16) shake = Math.max(shake, 0.25); } } m.position.fromArray(o.p); m.quaternion.fromArray(o.q); }
-  S.crates.forEach((c, i) => { let b = crates[i]; if (!b) { b = crates[i] = template('supply', thing); scene.add(b); } b.visible = !!c && far2(c) < 40000; if (c) { b.position.set(c[0], c[1] + 0.2, c[2]); b.rotation.y = i; } });
+  S.crates.forEach((c, i) => { let b = crates[i]; if (!b) { b = crates[i] = template(SUP[i % 3], thing); b.scale.setScalar(0.92); scene.add(b); } b.visible = !!c && far2(c) < 40000; if (c) { b.position.fromArray(c); b.rotation.y = (land.world.yardOf(c[0], c[2])?.yaw || 0) + Math.sin(i * 9) * 0.06; } });
   // who is behind you: Plum or the Dentists. For a check, Plum parks beside you and walks along the RV
   const w = land?.world, on = S.raid || S.chase, dent = S.chase?.who === 'dent', beside = S.raid?.look > 0, show = dent ? rivalShow : copShow; tailZ += ((!on ? 75 : beside ? 0 : S.chase ? 10.5 + Math.sin(time * 1.3) * 1.2 + Math.max(0, S.chase.safe / S.chase.need - 0.6) * 60 : 12) - tailZ) * Math.min(1, dt * (on ? 1.6 : 0.5));
   for (const g of [copShow, rivalShow]) g.visible = tailZ < 65 && !demo && (on ? g === show : g === lastTail); if (on) lastTail = show;
@@ -301,7 +370,8 @@ function drawTrip(dt) {
     const age = LOOK - S.raid.look, path = [[0, 3.3, -1.25, -5], [0.9, 2.55, -0.8, -3], [1.6, 1.4, 0, -3], [2.3, 0.1, 0, -2.6], [4.6, 0.05, 0, 0.9], [8, 0.05, 0, 0.9], [9.4, 0.05, 0, -0.9], [10.8, 0.1, 0, -2.8], [11.6, 1.5, 0, -3], [12.3, 2.6, -0.8, -3], [13, 3.4, -1.25, -5]]; let i = 0; while (i < path.length - 2 && path[i + 1][0] < age) i++; const a = path[i], b = path[i + 1], k = clamp((age - a[0]) / (b[0] - a[0]), 0, 1), go = Math.hypot(b[1] - a[1], b[3] - a[3]) / (b[0] - a[0]); plum.position.set(a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k);
     const crew = S.players.find((p) => p.id !== S.driver) || S.players[0], seen = me.f && me.in ? me.p : crew.p, look = { 'Stove off': SPOT.pot, 'Secret panel closed': SPOT.rack }[S.raid.point], at = go > 0.2 ? [b[1], 0, b[3]] : S.raid.mood || S.ask ? seen : look || (age < 6.5 ? SPOT.rack : SPOT.sugar), want = Math.atan2(-(at[0] - plum.position.x), -(at[2] - plum.position.z)); plum.rotation.y += Math.atan2(Math.sin(want - plum.rotation.y), Math.cos(want - plum.rotation.y)) * Math.min(1, dt * 6);
     pose(plum, { move: go > 0.2 ? go : 0, pitch: Math.sin(time * 1.1) * 0.12, stun: 0, act: 0 }, dt, { hold: go > 0.2, gest: go > 0.2 ? '' : S.raid.point && !S.ask ? 'point' : S.raid.mood > 0 ? 'thumb' : S.raid.mood < 0 ? 'no' : S.ask ? 'arms' : '', lift: 0.1 }); }
-  if (S.hose) { const to = S.hose.by === myId ? camera.localToWorld(v2.set(0.16, -0.34, -0.42)) : people.get(S.hose.by)?.g.userData.hand.getWorldPosition(v2); hose.set(to ? new THREE.Vector3(...S.hose.at) : null, to, 0.9); } else hose.set(null);
+  if (S.hose) { const to = S.hose.by === myId ? third && self ? self.userData.hand.getWorldPosition(v2) : camera.localToWorld(v2.set(0.16, -0.34, -0.42)) : people.get(S.hose.by)?.g.userData.hand.getWorldPosition(v2); hose.set(to ? new THREE.Vector3(...S.hose.at) : null, to, 0.9); } else hose.set(null);
+  { const r = S.rope, from = r && new THREE.Vector3(...inVan([0, WINCH[1], WINCH[2] - 0.15])), to = !r ? null : r.at ? v2.fromArray(r.at) : r.by === myId ? third && self ? self.userData.hand.getWorldPosition(v2) : camera.localToWorld(v2.set(0.16, -0.34, -0.42)) : people.get(r.by)?.g.userData.hand.getWorldPosition(v2); rope.set(to ? from : null, to, r?.at ? (S.trouble?.pull ? 0.03 : 0.35) : 0.6); }
   for (const l of van.lamps) l.intensity = S.fuse ? (Math.random() < 0.06 ? 3 : 0.15) : lampOf();
   // clouds of things
   const P = S.pot, sp = Math.abs(rv.speed), puff = (rate) => Math.random() < rate * dt, snowy = land?.world.id === 'snow';
@@ -311,6 +381,7 @@ function drawTrip(dt) {
   if (S.vent && puff(16)) fx.spray('smoke', inVan([(Math.random() - 0.5) * 3, 2, Math.random() * 8 - 4]), 1, [rv.v[0], 0, rv.v[2]], 0.5);
   if (sp > 5) for (const x of [-1.7, 1.7]) if (puff((rv.trail ? 24 : Math.abs(rv.n) > 7.2 ? 26 : snowy ? 12 : 3) * Math.min(2, sp / 9))) fx.spray(snowy ? 'snowdust' : 'dust', inVan([x, -1.1, 3.6]), 1, [rv.v[0] * 0.3, 0.6, rv.v[2] * 0.3], 0.7);
   if (rv.slip && sp > 4 && puff(26)) fx.spray(snowy ? 'snowdust' : 'smoke', inVan([Math.random() < 0.5 ? -1.7 : 1.7, -1.1, 3]), 1, [0, 0.4, 0], 0.4);
+  if (S.trouble?.kind === 'mud' && (S.trouble.spin || S.trouble.pull) && puff(50)) fx.spray('mud', inVan([Math.random() < 0.5 ? -1.7 : 1.7, -1.05, 3.5]), 2, [rv.v[0], 2.4, rv.v[2]], 1.8);
   const t = S.trouble; if (t?.kind === 'engine' && puff(30)) fx.spray('steam', inVan([(Math.random() - 0.5) * 2, 1, -6.5]), 1, [0, 1.6, 0], 0.5);
   if (snowy && puff(70)) { const a = Math.random() * 6.3, r = 3 + Math.random() * 14; const p = [camera.position.x + Math.cos(a) * r, camera.position.y + 4 + Math.random() * 4, camera.position.z + Math.sin(a) * r]; if (!(sp < 60 && inside(...van.group.worldToLocal(v2.fromArray(p)).toArray()))) fx.spray('snow', p, 1, [0.6, -1, 0.3], 0.5); }
 }
@@ -330,15 +401,17 @@ function firstPerson(dt) {
   for (const s of walk(me, S, land.world, dt, want)) play(s, 0.8);
   if ((shaking || watchT) && !me.f) { const g = land.gate, at = g.localToWorld(shaking ? v1.set(2.6, 1.3, 0.15) : v1.set(1.35, 1.3, -1.7)), dx = at.x - me.p[0], dz = at.z - me.p[2], y = Math.atan2(-dx, -dz), k = Math.min(1, dt * 4); me.yaw += Math.atan2(Math.sin(y - me.yaw), Math.cos(y - me.yaw)) * k; me.pitch += (Math.atan2(at.y - me.p[1] - me.eye, Math.hypot(dx, dz)) - (shaking ? 0.06 : 0) - me.pitch) * k; }
   eyes(me, S.rv, camera, time); blink = Math.max(0, blink - dt * 2.6); { const atWheel = S.driver === myId, fov = (camera.aspect < 1 ? 88 : 74) + (atWheel ? Math.min(6, Math.abs(S.rv.speed) * 0.26) : 0); if (Math.abs(fov - camera.fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); } if (atWheel) camera.rotateY(-S.rv.steer * 0.07); } shake = Math.max(0, shake - dt * 2); if (shake) { camera.position.x += (Math.random() - 0.5) * shake * 0.05; camera.position.y += (Math.random() - 0.5) * shake * 0.05; camera.rotateZ((Math.random() - 0.5) * shake * 0.04); } { const d = Math.max(mineS.dizzy || 0, S.smoke > 0.2 && me.f ? S.smoke * 0.5 : 0); if (d > 0.05) { camera.rotateZ(Math.sin(time * 1.6) * 0.1 * d); camera.rotateX(Math.sin(time * 1.1) * 0.04 * d); } }
-  // what are you looking at?
-  camera.updateMatrixWorld(); const eye = camera.position.toArray(), dir = facing(), le = van.group.worldToLocal(v1.fromArray(eye)).toArray(), ld = v1.fromArray(dir).applyQuaternion(q1.copy(van.group.quaternion).invert()).toArray(); let best = null, score = 1e9; S.players.forEach((p) => { if (p.id !== myId && people.get(p.id)) p.p = people.get(p.id).g.position.toArray(); });
+  // what are you looking at? From outside your head it is enough to stand in front of it
+  const cam = camNow(), loose = !!cam && S.driver !== myId, flatLook = cam === 'top';
+  camera.updateMatrixWorld(); gaze = camera.getWorldDirection(new THREE.Vector3()).toArray(); const eye = camera.position.toArray(), dir = gaze, le = van.group.worldToLocal(v1.fromArray(eye)).toArray(), ld = v1.fromArray(dir).applyQuaternion(q1.copy(van.group.quaternion).invert()).toArray(); let best = null, score = 1e9; S.players.forEach((p) => { if (p.id !== myId && people.get(p.id)) p.p = people.get(p.id).g.position.toArray(); });
   const roof = me.f && !me.in && le[1] > 3; if (me.stun <= 0 && !mini && !shaking) for (const t of targets(S, { id: myId, f: me.f, p: me.p, money: mineS.money, bank: mineS.bank, mask: mineS.mask, sit: mineS.sit })) {
     const e = t.f ? le : eye, d = t.f ? ld : dir, to = [t.c[0] - e[0], t.c[1] - e[1], t.c[2] - e[2]], far = Math.hypot(...to), reach = (t.id === 'wheel' || t.id === 'cap' ? 2.7 : 2.3) + t.r; if (far > reach && !t.seat) continue;
-    const along = to[0] * d[0] + to[1] * d[1] + to[2] * d[2], miss = Math.max(0, Math.sqrt(Math.max(0, far * far - along * along)) - t.r); if (t.seat) { best = t; break; } if (along < 0 && far > t.r) continue; if (miss > 0.1 + far * 0.07) continue;
-    if (t.f && !['back', 'side', 'vent', 'wheel', 'cap', 'hood'].includes(t.id) && !me.f) continue; // not through the wall
+    let along = to[0] * d[0] + to[1] * d[1] + to[2] * d[2], miss = Math.max(0, Math.sqrt(Math.max(0, far * far - along * along)) - t.r); if (t.seat) { best = t; break; }
+    if (loose) { const h = Math.hypot(d[0], d[2]) || 1, x = d[0] / h, z = d[2] / h; along = to[0] * x + to[2] * z; miss = Math.max(0, Math.abs(to[0] * z - to[2] * x) - t.r) * 0.7 + (flatLook ? 0 : Math.max(0, Math.abs(to[1] - (d[1] / h) * along) - t.r - 0.3) * 0.5); if (along < -0.25 || miss > 0.42) continue; } else { if (along < 0 && far > t.r) continue; if (miss > 0.12 + far * 0.08) continue; }
+    if (t.f && !['back', 'side', 'vent', 'wheel', 'cap', 'hood', 'hook', 'push'].includes(t.id) && !me.f) continue; // not through the wall
     if (t.roof && !roof) continue; if (roof && t.f && t.c[1] < TALL && inside(...t.c)) continue; // not through the roof
-    if (['wheel', 'cap', 'hood'].includes(t.id) && me.f && inside(...me.p.map((v, i) => (i === 1 ? v + 0.1 : v)))) continue;
-    const sc = miss * 5 + far * 0.35 + t.r * 0.8 + (t.info ? 0.5 : 0) - (aim?.id === t.id ? 0.25 : 0) + (t.mate ? 1.1 : 0); if (sc < score) { score = sc; best = t; }
+    if (['wheel', 'cap', 'hood', 'hook', 'push'].includes(t.id) && me.f && inside(...me.p.map((v, i) => (i === 1 ? v + 0.1 : v)))) continue;
+    const sc = miss * 5 + far * 0.35 + t.r * 0.8 + (t.info ? 0.5 : 0) - (aim?.id === t.id ? 0.25 : 0) + (t.mate ? 1.1 : 0) - (goal?.id === t.id || (goal?.at && !t.f && t.id !== 'bones' && Math.hypot(goal.at[0] - t.c[0], goal.at[2] - t.c[2]) < 0.1) ? 0.4 : 0); if (sc < score) { score = sc; best = t; }
   }
   aim = best; const on = using && aim?.hold ? aim.id : ''; if (on) { working(on, dt, me); }
   if (charge >= 0) charge += dt;
@@ -346,19 +419,20 @@ function firstPerson(dt) {
   const msg = { type: 'tell', f: me.f, p: me.p.map((v) => +v.toFixed(3)), yaw: +me.yaw.toFixed(3), pitch: +me.pitch.toFixed(3), move: +me.moved.toFixed(2), air: !me.ground, tele: me.tele, on, ix: raw.x, iz: -raw.z, hand: !paused && (keys.has('Space') || hold1) ? 1 : 0, up: me.up ? 1 : 0, busy: mini ? 1 : 0 };
   if (host) sim.tell(0, msg); else if (time - sentAt > 0.04) { sentAt = time; room.send(msg); }
   // your hands
-  const driving = S.driver === myId, kind = hold, tool = ['wrench', 'ext', 'nozzle', 'chicken'].includes(kind), busy = !!on || (using && kind === 'ext'); hands.visible = grip.visible = !driving && me.stun <= 0.25;
+  const driving = S.driver === myId, kind = hold, tool = ['wrench', 'ext', 'nozzle', 'chicken', 'rope'].includes(kind), busy = !!on || (using && kind === 'ext'); hands.visible = grip.visible = !driving && !cam && me.stun <= 0.25;
   if (gripKind !== kind) { gripKind = kind; grip.clear(); if (kind) { const m = template(kind, thing); m.traverse((o) => { o.castShadow = false; }); grip.add(m); } raise = 1; }
   raise = Math.max(0, raise - dt * 5); kick = Math.max(0, kick - dt * 4); sway.x *= Math.exp(-dt * 9); sway.y *= Math.exp(-dt * 9); const b = Math.min(1, me.moved / 3.5), sx = Math.cos(me.bob) * 0.016 * b - clamp(sway.x, -0.3, 0.3) * 0.12, sy = -Math.abs(Math.sin(me.bob)) * 0.02 * b + clamp(sway.y, -0.3, 0.3) * 0.1 - raise * 0.25 - (me.ground ? 0 : 0.03), pull = charge > 0 ? Math.min(1, charge / 0.7) : 0, hit = Math.sin(kick * Math.PI), wob = busy ? Math.sin(time * 34) * 0.012 : 0;
-  const big = { tire: [0, -0.52, -0.95], tray: [0, -0.34, -0.62], slab: [0, -0.34, -0.6], box: [0, -0.38, -0.66], supply: [0, -0.46, -0.72], duffel: [0, -0.44, -0.72] }[kind], at = tool ? [0.2, -0.27, -0.5] : big || [0.12, -0.31, -0.55]; if (kind === 'water' || kind === 'gas') { at[1] = -0.4; at[2] = -0.8; }
+  const big = { tire: [0, -0.52, -0.95], tray: [0, -0.34, -0.62], slab: [0, -0.34, -0.6], box: [0, -0.38, -0.66], sup0: [0, -0.46, -0.72], sup1: [0, -0.46, -0.72], sup2: [0, -0.46, -0.72], duffel: [0, -0.44, -0.72] }[kind], at = tool ? [0.2, -0.27, -0.5] : big || [0.12, -0.31, -0.55]; if (kind === 'water' || kind === 'gas') { at[1] = -0.4; at[2] = -0.8; }
   grip.position.set(at[0] + sx + wob, at[1] + sy + pull * 0.12 + wob, at[2] + pull * 0.14 - hit * 0.2); grip.rotation.set((busy && (kind === 'water' || kind === 'gas') ? -1.05 : 0) + (tool ? 0.12 : 0) + pull * 0.35, (tool ? 0.12 : 0), kind === 'wrench' && busy ? Math.sin(time * 11) * 0.7 : 0);
-  const wide = { tire: 0.5, tray: 0.33, slab: 0.31, box: 0.23, water: 0.17, gas: 0.17, supply: 0.3, duffel: 0.3 }[kind] || 0.12;
+  const wide = { tire: 0.5, tray: 0.33, slab: 0.31, box: 0.23, water: 0.17, gas: 0.17, sup0: 0.3, sup1: 0.3, sup2: 0.3, duffel: 0.3 }[kind] || 0.12;
   palms.forEach((h, i) => { const s = i ? 1 : -1; const step = Math.sin(me.bob) * s, go = Math.min(1, me.moved / 3); let x = s * (0.33 - go * 0.03), y = -0.43 + go * 0.05 + step * 0.055 * go + Math.sin(time * 1.7) * 0.006, z = -0.44 - step * 0.13 * go, rx = 0.42 - go * 0.08, ry = s * 0.3; if (!me.ground && !me.climb && !me.f) { y += 0.1; x += s * 0.06; } if (kind) { x = at[0] + s * (tool ? 0.05 : wide); y = at[1] - (tool ? 0.02 + (i ? 0.03 : 0) : 0.03); z = at[2] + (tool ? (i ? 0.14 : -0.1) : 0.02); rx = 0.3; ry = tool ? s * 0.45 : -s * 0.1; } else if (mini) { x = s * 0.2; y = -0.3 + Math.sin(time * 7 + i * 3) * 0.03; z = -0.5; } else if (busy) { x = s * 0.16; y = -0.22 + Math.sin(time * 16 + i * 3) * 0.05; z = -0.55; } else if (i && !mineS.gest) { x -= hit * 0.2; y += hit * 0.24; z -= hit * 0.28; } else if (me.climb) y += Math.sin(me.bob) * 0.1; if (me.climb && i) y -= Math.sin(me.bob) * 0.1;
     let curl = kind || mini || busy ? 1.15 : me.climb ? 1.2 : 0.42 + Math.sin(time * 1.3 + i) * 0.05, roll = 0; const g2 = mineS.gest; if (i && g2 && !kind && !shaking) { if (g2 === 'five') { x = 0.13; y = -0.06 + Math.sin(time * 9) * 0.01; z = -0.6; rx = 1.45; ry = 0; curl = 0.02; } else if (g2 === 'wave' || g2 === 'help') { x = 0.26; y = -0.04; z = -0.6; rx = 1.4; ry = 0; roll = Math.sin(time * 12) * 0.4; curl = 0.05; } else if (g2 === 'thumb') { x = 0.2; y = -0.16; z = -0.55; rx = 0.1; ry = 0.4; roll = -1.5; curl = 1.5; } else if (g2 === 'point') { x = 0.16; y = -0.17; z = -0.55; rx = 0.05; ry = 0.1; curl = 1.4; } }
     if (i && shaking && land.okraHand) { camera.updateMatrixWorld(); const q = camera.worldToLocal(land.okraHand(v1)); shakeT = Math.min(1, shakeT + dt * 1.6); const e = shakeT * shakeT * (3 - 2 * shakeT); x = 0.3 + (q.x - 0.02 - 0.3) * e - sx; y = -0.4 + (q.y + 0.01 + 0.4) * e - sy; z = -0.35 + (q.z + 0.07 + 0.35) * e; rx = Math.atan2(0.5 + y, 0.5) * e + 0.1; ry = Math.atan2(0.42 - x, 0.2 - z) * e; roll = -1.35; h.rotation.order = 'YXZ'; curl = S.deal.t < SHAKE - 0.9 ? 1.05 : 0.2; h.position.x = x + sx; h.position.y = y + sy; h.position.z = z; } else if (!shaking) { shakeT = 0; h.rotation.order = 'XYZ'; }
     h.userData.c = (h.userData.c ?? curl) + (curl - (h.userData.c ?? curl)) * Math.min(1, dt * 12); h.userData.r = (h.userData.r || 0) + (roll - (h.userData.r || 0)) * Math.min(1, dt * 14); h.userData.f.forEach(([a, b, th], j) => { const c = th ? h.userData.c * (g2 === 'thumb' && i ? 0 : 0.5) : j === (h.userData.s > 0 ? 0 : 3) && g2 === 'point' && i ? 0 : h.userData.c; a.rotation.x = -c * 0.85; b.rotation.x = -c * 1.05; });
     h.position.x += (x + sx + wob - h.position.x) * Math.min(1, dt * 18); h.position.y += (y + sy + (kind ? pull * 0.12 : 0) - h.position.y) * Math.min(1, dt * 18); h.position.z += (z + (kind ? pull * 0.14 - hit * 0.2 : 0) - h.position.z) * Math.min(1, dt * 18); h.rotation.set(rx, ry, h.userData.r); });
   if (using && kind === 'ext' && !on && Math.random() < dt * 60) fx.spray('foam', camera.localToWorld(v1.set(0.2, -0.15, -0.8)).toArray(), 1, dir.map((v, i) => v * 6 + S.rv.v[i]), 0.6);
-  goal = nextStep(); const g = spotOf(goal); arrow.visible = !!g && !mini && (!aim || aim.id !== goal.id); if (g) { arrow.position.fromArray(g.f ? inVan(g.c) : g.c); arrow.position.y += 0.42 + Math.sin(time * 5) * 0.05; arrow.rotation.y = time * 3; arrow.scale.setScalar(clamp(camera.position.distanceTo(arrow.position) * 0.16, 0.55, 3)); }
+  goal = nextStep(); const g = spotOf(goal); arrow.visible = !!g && !mini && (!aim || aim.id !== goal.id); spot.visible = loose && !!aim && !mini; if (spot.visible) { spot.position.fromArray(aim.f ? inVan(aim.c) : aim.c); spot.rotation.y = time * 4; spot.scale.setScalar(1 + Math.sin(time * 7) * 0.15); } if (g) { arrow.position.fromArray(g.f ? inVan(g.c) : g.c); arrow.position.y += 0.42 + Math.sin(time * 5) * 0.05; arrow.rotation.y = time * 3; arrow.scale.setScalar(clamp(camera.position.distanceTo(arrow.position) * 0.16, 0.55, 3)); }
+  if (loose) drawSelf(dt, mineS, on); placeCamera(dt, cam);
 }
 let raise = 0, blink = 0;
 function road() { // for the driver: which way the next bend goes, how far, and whether you are too fast for it
@@ -369,26 +443,27 @@ function road() { // for the driver: which way the next bend goes, how far, and 
 }
 const text = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };
 const crewOf = (p) => (p.id === S.driver ? 'at the wheel' : p.sit >= 0 ? 'sitting' : p.stun > 0 ? 'knocked out' : !p.f ? 'outside' : p.on ? 'working' : 'in the lab');
-const KEYS = { drive: '<b>W / S</b> gas and brake · <b>A / D</b> steer<br><b>Z / X</b> or mouse wheel: gear lever P R N D M<br><b>1 to 5</b> gears in M · <b>Space</b> handbrake<br><b>Click</b> horn · <b>E</b> leave the wheel · <b>R</b> stuck', cook: '<b>W A S D</b> walk · <b>Shift</b> run · <b>Space</b> jump<br><b>E</b> use, take, sit · hold it for long jobs<br><b>Hold click</b> throw · <b>G</b> drop<br><b>1 2 3 4</b> wave, thumbs up, point, help<br><b>V</b> voice chat · <b>Tab</b> phone · <b>N</b> next song · <b>H</b> help' };
+const KEYS = { drive: '<b>W / S</b> gas and brake · <b>A / D</b> steer<br><b>Z / X</b> or mouse wheel: gear lever P R N D M<br><b>1 to 5</b> gears in M · <b>Space</b> handbrake<br><b>Click</b> horn · <b>E</b> leave the wheel · <b>R</b> stuck · <b>C</b> camera', cook: '<b>W A S D</b> walk · <b>Shift</b> run · <b>Space</b> jump<br><b>E</b> use, take, sit · hold it for long jobs<br><b>Hold click</b> throw · <b>G</b> drop<br><b>1 2 3 4</b> wave, thumbs up, point, help<br><b>C</b> camera · <b>V</b> voice chat · <b>Tab</b> phone · <b>N</b> next song · <b>H</b> help' };
 const zoneBar = (id, v, bad) => { $(id).lastElementChild.firstElementChild.style[id === 'tempG' ? 'left' : 'width'] = `${clamp(v, 0, 1) * 100}%`; $(id).classList.toggle('bad', !!bad); };
 function hud(dt) {
   const m = Math.max(0, S.left), k = holding(), driving = S.driver === myId, mineS = S.players.find((q) => q.id === myId), rv = S.rv; const bags = S.rack.length + S.sold.length; text('boxes', `${bags}/${S.goal}`); { const c = Math.abs(S.left); text('clockT', `${S.left < 0 ? '+' : ''}${Math.floor(c / 60)}:${String(Math.floor(c % 60)).padStart(2, '0')}`); } text('clockName', S.left < 0 ? 'LATE' : 'TIME'); $('clock').classList.toggle('bad', m < 60); $('done').style.width = $('dot').style.left = `${S.progress * 100}%`;
-  text('role', driving ? 'DRIVER' : mineS?.sit >= 0 ? 'CREW · sitting (walk to get up)' : 'CREW'); $('role').classList.toggle('drive', driving); { const n = Math.ceil(Math.max(0, S.swapIn)); text('swap', S.deal.step !== 'come' ? '' : S.solo ? (driving ? `you cook in ${n}s · E: now` : `you drive in ${n}s`) : `swap in ${n}s`); } $('fade').style.opacity = blink; $('dark').style.opacity = S.fuse && (me.in || driving) ? 0.5 : 0;
+  const team = !S.solo && S.players.length > 1, myJobs = (team && S.jobs?.[myId]) || []; text('role', driving ? 'DRIVER' : `${myJobs.length && myJobs.length < 3 ? myJobs.map((j) => JOBS[j][0]).join(' + ') : 'CREW'}${mineS?.sit >= 0 ? ' · sitting (walk to get up)' : ''}`);
+  { const key = team ? JSON.stringify(S.jobs) + S.players.map((p) => p.name) : ''; if (hud.jobs !== key) { hud.jobs = key; $('crewJobs').hidden = !team; $('crewJobs').replaceChildren(...(team ? S.players : []).map((p) => { const li = document.createElement('li'), a = document.createElement('b'), b = document.createElement('span'), l = S.jobs?.[p.id] || []; a.textContent = p.id === myId ? 'You' : p.name; b.textContent = l.length > 2 ? 'EVERYTHING ELSE' : l.map((j) => JOBS[j][0]).join(' + '); li.className = `${p.id === myId ? 'me' : ''} ${l[0] || ''}`; li.append(a, b); return li; })); if (team && myJobs.length) tellMe(myJobs.length > 2 ? 'YOUR JOB: COOK AND PACK' : `YOUR JOB: ${JOBS[myJobs[0]][0]} · ${JOBS[myJobs[0]][1]}`, 4.5); } } noteT = Math.max(0, noteT - dt); document.body.classList.toggle('third', !!camNow()); $('role').classList.toggle('drive', driving); { const n = Math.ceil(Math.max(0, S.swapIn)); text('swap', S.deal.step !== 'come' ? '' : S.solo ? (driving ? `you cook in ${n}s · E: now` : `you drive in ${n}s`) : `swap in ${n}s`); } $('fade').style.opacity = blink; $('dark').style.opacity = S.fuse && (me.in || driving) && !['chase', 'far', 'nose'].includes(camNow()) ? 0.5 : 0;
   const turn = driving && !S.trouble && S.deal.step === 'come' ? road() : null; $('turn').hidden = !turn; if (turn) { text('turnA', turn.text); text('turnB', turn.note); $('turn').classList.toggle('fast', turn.fast); }
   const job = S.chase ? [`LOSE ${S.chase.who === 'dent' ? 'THE DENTISTS' : 'INSPECTOR PLUM'} · ${Math.ceil(S.chase.left)}s`, S.chase.safe / S.chase.need] : S.rush ? [`RUSH ORDER: ${Math.max(0, S.rush.need - S.rack.length)} more · ${Math.ceil(S.rush.left)}s · +$${S.rush.pay}`, S.rush.left / 110] : null; $('job').hidden = !job || !!S.raid; if (job) { text('jobT', job[0]); $('jobB').style.width = `${clamp(job[1], 0, 1) * 100}%`; }
   $('hud').classList.toggle('calm', !!(S.raid || S.ask || S.deal.step !== 'come')); $('raid').hidden = !S.raid; if (S.raid) { text('raidT', S.raid.look ? `PLUM IS LOOKING · ${Math.ceil(S.raid.look)}s` : `POLICE CHECK · ${Math.ceil(S.raid.left)}s`); const key = S.raid.checks.map((q) => q.join()).join(); if (key !== hud.raid) { hud.raid = key; $('raidL').replaceChildren(...S.raid.checks.map(([t, ok]) => Object.assign(document.createElement('li'), { textContent: t, className: ok ? 'ok' : '' }))); } }
   const c = S.call?.t > 0 && !introT ? S.call : null; $('call').hidden = !c; if (c && hud.call !== c.n) { hud.call = c.n; const [who, tint] = PEOPLE[c.who]; text('callW', who); text('callT', c.text); text('callF', who.replace('The ', '')[0]); $('callF').style.background = tint; }
   text('pocket', cash(mineS?.money || 0)); if (mineS && hud.money !== undefined && mineS.money !== hud.money) { $('pocketChip').classList.remove('up', 'down'); void $('pocketChip').offsetWidth; $('pocketChip').classList.add(mineS.money > hud.money ? 'up' : 'down'); } hud.money = mineS?.money; text('fast', mineS?.fast > 0 ? `⚡ ${Math.ceil(mineS.fast)}s` : '');
   $('fuelB').style.width = `${S.fuel * 100}%`; $('fuel').classList.toggle('low', S.fuel < 0.2); $('heatB').style.width = `${S.heat}%`; $('heat').classList.toggle('low', S.heat > 75); text('own', (S.own || []).map((q) => ({ sprinkles: '✨', donuts: '🍩', chains: '⛓️', disco: '🪩', bobble: '🤠' })[q] || '').join(' '));
-  text('tips', S.bonus ? `Team ${S.bonus < 0 ? '-' : '+'}$${Math.abs(Math.round(S.bonus))}` : ''); text('msg', introT || mini || S.ask ? '' : S.msg); text('goal', goal?.text || ''); clearHud(mineS, driving);
+  text('tips', S.bonus ? `Team ${S.bonus < 0 ? '-' : '+'}$${Math.abs(Math.round(S.bonus))}` : ''); text('msg', introT || mini || S.ask ? '' : noteT ? note : S.msg); text('goal', goal?.text || ''); clearHud(mineS, driving);
   introT = Math.max(0, introT - dt); $('intro').hidden = !introT;
   // the driver's instruments
   $('dash').hidden = !driving; if (driving) { text('kmh', `${Math.round(Math.abs(rv.speed) * 3.6)}`); [...$('gears').children].forEach((b, i) => b.classList.toggle('on', LEVER[i] === rv.lever)); $('rpm').firstElementChild.style.width = `${clamp((rv.rpm - 500) / 4000, 0, 1) * 100}%`; $('rpm').classList.toggle('red', rv.rpm > 3860); text('gearT', rv.hand ? 'HANDBRAKE' : rv.lever === 'M' ? `Gear ${rv.gear} of 5 · X up, Z down` : rv.lever === 'D' ? `Automatic, gear ${rv.gear}` : { P: 'Parked · X moves the lever', R: 'Reverse', N: 'Neutral' }[rv.lever]); }
   // the cook's instruments
   const lab = !driving && me.f && S.deal.step !== 'offer'; $('lab').hidden = !lab || !!mini; if (lab) { const P = S.pot, key = `${S.recipe}${P.has}${P.done}`; if (key !== hud.mix) { hud.mix = key; $('mix').replaceChildren(...S.recipe.map((f, i) => Object.assign(document.createElement('b'), { textContent: i + 1, title: NAMES[f], className: P.has.includes(f) ? 'did' : i === P.has.length && !P.done ? 'now' : '' }))); [...$('mix').children].forEach((b, i) => { b.style.background = { sugar: '#b9c2ca', syrup: '#c98a2a', dye: '#1f8fd6' }[S.recipe[i]]; b.textContent = NAMES[S.recipe[i]].replace('Blue c', 'C')[0]; }); } zoneBar('tempG', P.temp / 185); zoneBar('psiG', P.psi, P.psi > 0.62); zoneBar('fumG', S.fumes, S.fumes > 0.42); }
   const key = touch ? 'USE' : 'E'; $('prompt').hidden = !!mini || driving || (!aim && !(me.sit >= 0)); if (aim) { text('pKey', aim.info ? '' : key); text('pText', `${aim.hold ? 'Hold: ' : ''}${aim.text}`); $('prompt').classList.toggle('info', !!aim.info); } else { text('pKey', key); text('pText', 'Stand up'); $('prompt').classList.remove('info'); }
-  text('held', k ? NAMES[k] : ''); const t = S.trouble, w = using && aim?.hold ? (t && ['wheel', 'hood'].includes(aim.id) ? t.work : aim.id === 'cap' ? S.fuel : aim.id === 'vent' ? S.vent : aim.id === 'pot' ? 1 - S.pot.fire : 0) : charge > 0.12 && k ? Math.min(1, charge / 0.7) : 0; $('ring').style.setProperty('--p', w); $('ring').hidden = !w;
-  { const room = me.f && inside(...me.p.map((v, i) => (i === 1 ? Math.max(0, v) : v))), f = clamp((S.fumes - 0.2) * 0.7, 0, 0.5) * (mineS?.mask ? 0.4 : 1); $('haze').style.opacity = room ? Math.max(S.smoke * 0.55, f) : 0; $('haze').classList.toggle('toxic', f > S.smoke * 0.55); } $('maskv').classList.toggle('on', !!mineS?.mask); $('stun').style.opacity = me.stun > 0.25 ? 0.7 : 0; document.body.classList.toggle('steer', driving);
+  text('held', k ? NAMES[k] : ''); const t = S.trouble, w = using && aim?.hold ? (t && ['wheel', 'hood', 'hook', 'push'].includes(aim.id) ? t.work : aim.id === 'cap' ? S.fuel : aim.id === 'vent' ? S.vent : aim.id === 'pot' ? 1 - S.pot.fire : 0) : charge > 0.12 && k ? Math.min(1, charge / 0.7) : 0; $('ring').style.setProperty('--p', w); $('ring').hidden = !w;
+  { const room = me.f && !(driving && camNow()) && inside(...me.p.map((v, i) => (i === 1 ? Math.max(0, v) : v))), f = clamp((S.fumes - 0.2) * 0.7, 0, 0.5) * (mineS?.mask ? 0.4 : 1); $('haze').style.opacity = room ? Math.max(S.smoke * 0.55, f) : 0; $('haze').classList.toggle('toxic', f > S.smoke * 0.55); } $('maskv').classList.toggle('on', !!mineS?.mask && !camNow()); $('stun').style.opacity = me.stun > 0.25 ? 0.7 : 0; document.body.classList.toggle('steer', driving);
   if (songWas !== S.radio) { songWas = S.radio; songT = 5; text('song', `♪ ${songName(S.radio)} · N: next`); } songT = Math.max(0, songT - dt); $('song').style.opacity = songT ? 1 : 0;
   if (!$('help').hidden && hud.help !== driving) $('help').innerHTML = KEYS[driving ? 'drive' : 'cook']; hud.help = $('help').hidden ? null : driving;
   if (!$('phone').hidden && (hud.slow = (hud.slow || 0) - dt) <= 0) { hud.slow = 0.4; text('phT', S.chapter); text('phS', `${S.goal} bags${S.pure ? `, at least ${S.pure}% pure` : ''}, to Mama Okra`); const q = S.rack.length ? Math.round((S.rack.reduce((a, b) => a + b, 0) / S.rack.length) * 100) : 0; const line = (a, b) => { const d = document.createElement('div'), e = document.createElement('b'); e.textContent = b; d.append(a, e); return d; }; $('phG').replaceChildren(line('Your account', cash(mineS?.bank || 0)), line('Your pocket', cash(mineS?.money || 0)), line('Bags hidden', `${S.rack.length} of ${S.goal}`), line('Purity so far', q ? `${q}%` : 'nothing packed'), line('Supplies left', `${Math.min(...FOOD.map((f) => S.stock[f]))} batches`), line('To the buyer', `${(Math.max(0, LENGTH - rv.s) / 1000).toFixed(1)} km`)); $('phC').replaceChildren(...S.players.map((p) => { const li = document.createElement('li'), a = document.createElement('b'), i = document.createElement('i'), b = document.createElement('b'); a.textContent = p.name; i.textContent = crewOf(p); b.textContent = p.id === 99 ? '' : cash(p.money); li.append(a, i, b); return li; })); $('phK').innerHTML = `${KEYS.cook}<br>${KEYS.drive}`; }
@@ -397,10 +472,10 @@ function hud(dt) {
 }
 
 // what must never be missed: what to do now, a question, the police, and whether you wear a mask
-const PHASE = { cook: ['COOK', '#1d8fd6'], drive: ['DRIVE', '#f0762a'], police: ['POLICE', '#d8322a'], run: ['ESCAPE', '#d8322a'], fix: ['REPAIR', '#c98a12'], hide: ['HIDDEN', '#2f8f4e'], deal: ['DEAL', '#8a4fd0'], fuel: ['FUEL STOP', '#c98a12'], danger: ['DANGER', '#d8322a'] };
+const PHASE = { cook: ['COOK', '#1d8fd6'], drive: ['DRIVE', '#f0762a'], police: ['POLICE', '#d8322a'], run: ['ESCAPE', '#d8322a'], fix: ['REPAIR', '#c98a12'], hide: ['HIDDEN', '#2f8f4e'], deal: ['DEAL', '#8a4fd0'], fuel: ['FUEL STOP', '#c98a12'], danger: ['DANGER', '#d8322a'], pack: ['PACK', '#2f8f4e'], guard: ['LOOKOUT', '#c98a12'], stuck: ['STUCK', '#8a5a2c'] };
 const m1 = new THREE.Vector3();
 function clearHud(mineS, driving) {
-  const y = land.world.onYard(S.rv.p[0], S.rv.p[2]), ph = S.deal.step !== 'come' && (S.deal.step !== 'load' || S.rack.length >= S.goal) ? 'deal' : S.raid ? 'police' : S.chase ? 'run' : S.pot.fire || S.pot.psi > 0.62 || S.vent || S.fuse ? 'danger' : S.trouble ? 'fix' : driving ? (S.slide === 1 ? 'danger' : S.hid ? 'hide' : 'drive') : y && /fuel|nozzle|pump|crate|shop|tank/i.test(goal?.text || '') ? 'fuel' : S.hid ? 'hide' : 'cook'; if (hud.ph !== ph) { hud.ph = ph; text('phase', PHASE[ph][0]); $('phase').style.background = PHASE[ph][1]; }
+  const y = land.world.onYard(S.rv.p[0], S.rv.p[2]); let ph = S.deal.step !== 'come' && (S.deal.step !== 'load' || S.rack.length >= S.goal) ? 'deal' : S.raid ? 'police' : S.chase ? 'run' : S.pot.fire || S.pot.psi > 0.62 || S.vent || S.fuse ? 'danger' : S.trouble ? 'fix' : driving ? (S.slide === 1 ? 'danger' : S.hid ? 'hide' : 'drive') : y && /fuel|nozzle|pump|crate|shop|tank/i.test(goal?.text || '') ? 'fuel' : S.hid ? 'hide' : (!S.solo && S.players.length > 1 && S.jobs?.[myId]?.[0]) || 'cook'; if (S.trouble?.kind === 'mud' && !S.pot.fire) ph = 'stuck'; if (hud.ph !== ph) { hud.ph = ph; text('phase', PHASE[ph][0]); $('phase').style.background = PHASE[ph][1]; }
   if (hud.goal !== goal?.text?.slice(0, 14)) { hud.goal = goal?.text?.slice(0, 14); $('todo').classList.remove('new'); void $('todo').offsetWidth; $('todo').classList.add('new'); }
   document.body.classList.toggle('police', !!S.raid || S.chase?.who === 'plum');
   const on = mineS?.mask, need = !on && me.in && S.fumes > 0.42 && !S.raid, late = on && S.raid; $('maskChip').hidden = !on && !need; text('maskChip', late ? 'TAKE THE MASK OFF! Hooks on the left wall' : on ? 'GAS MASK ON' : 'FUMES! PUT A MASK ON'); $('maskChip').classList.toggle('bad', !!(late || need));
@@ -422,7 +497,7 @@ function guestState(dt) { // a little behind the owner, so that everything moves
 }
 let last = performance.now(), slowT = 0, frames = 0, netT = 0, events = [];
 function frame(now) {
-  requestAnimationFrame(frame); const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; if (landKey !== frame.land) { frame.land = landKey; frame.wait = time + 6; } if (real < 0.5 && time > frame.wait) { slowT += real; frames++; if (slowT > 3) { const fps = frames / slowT; if (fps < 40 && sharp > 0.6 && document.visibilityState === 'visible') { sharp = Math.max(0.6, sharp * 0.82); renderer.setPixelRatio(sharp); resize(); } slowT = frames = 0; } }
+  requestAnimationFrame(frame); const real = (now - last) / 1000, dt = Math.min(0.05, real); last = now; if (landKey !== frame.land) { frame.land = landKey; frame.wait = time + 6; } if (real < 0.5 && time > frame.wait) { slowT += real; frames++; if (slowT > 3) { const fps = frames / slowT; if (fps < 42 && document.visibilityState === 'visible') { if (sharp > 0.85) sharp = Math.max(0.8, sharp * 0.85); else if (fancy && fps < 34 && my.gfx !== 'high') fancy = false; else if (sharp > 0.6 && fps < 34) sharp = Math.max(0.6, sharp * 0.85); renderer.setPixelRatio(sharp); resize(); } slowT = frames = 0; } }
   time += dt;
   if (sim && (running || demo) && !(paused && !room)) {
     left = Math.min(left + dt, 0.1); while (left >= DT) { sim.step(); left -= DT; events.push(...sim.events); sim.events.length = 0; }
@@ -433,12 +508,12 @@ function frame(now) {
   } else if (!host && running) S = guestState(dt) || S;
   if (S && land) {
     land.world.route = S.route || 0; land.S = S;
-    if (running && !demo) { drawTrip(dt); firstPerson(dt); hud(dt); } else { drawTrip(dt); hands.visible = grip.visible = arrow.visible = false; const a = time * 0.09 + 2.4, p = van.group.localToWorld(v1.set(Math.sin(a) * 11 + 1.5, 2.6 + Math.sin(time * 0.2), Math.cos(a) * 12)); const g = land.world.ground(p.x, p.z) + 1; camera.position.set(p.x, Math.max(p.y, g), p.z); camera.lookAt(van.group.localToWorld(v2.set(innerWidth > 900 ? 2.5 : 0, 0.8, 0))); }
+    if (running && !demo) { drawTrip(dt); firstPerson(dt); hud(dt); } else { drawTrip(dt); hands.visible = grip.visible = arrow.visible = spot.visible = false; if (camera.near !== 0.05) { camera.near = 0.05; camera.updateProjectionMatrix(); } const a = time * 0.09 + 2.4, p = van.group.localToWorld(v1.set(Math.sin(a) * 11 + 1.5, 2.6 + Math.sin(time * 0.2), Math.cos(a) * 12)); const g = land.world.ground(p.x, p.z) + 1; camera.position.set(p.x, Math.max(p.y, g), p.z); camera.lookAt(van.group.localToWorld(v2.set(innerWidth > 900 ? 2.5 : 0, 0.8, 0))); }
     sun.target.position.copy(van.group.position).lerp(camera.position, 0.5); const s = 48 / 1024; sun.target.position.x = Math.round(sun.target.position.x / s) * s; sun.target.position.z = Math.round(sun.target.position.z / s) * s; sun.position.copy(sun.target.position).addScaledVector(land.sky.dir, 70); land.update(camera.position, dt, time);
     const c = camera.position, far = c.distanceTo(van.group.position), me1 = running && me.f && inside(...me.p); ambience(demo ? { near: 0, dead: 1, radioOn: 1 } : paused ? { near: 0, dead: 1 } : { rpm: S.rv.rpm, mood: S.chase || (S.raid && !S.raid.look) ? (S.raid ? 'hide' : 'chase') : ['test', 'offer', 'shake', 'done', 'hand'].includes(S.deal.step) ? 'deal' : S.hid || S.raid ? 'hide' : '', roar: land.roar || 0, mask: S.players.find((p) => p.id === myId)?.mask ? 1 : 0, talk: S.players.some((p) => voice.talks(p.id)) ? 1 : 0, speed: S.rv.speed, gas: S.rv.gas, inside: me1 || S.driver === myId, near: 1 / (1 + Math.max(0, far - 6) * 0.08), fire: S.pot.fire ? 1 : 0, boil: S.pot.has.length && S.pot.temp > 85 ? 1 : 0,  spray: using && holding() === 'ext' ? 1 : 0, radioOn: S.radio, dead: S.trouble && ['engine', 'fuel'].includes(S.trouble.kind) });
     fx.update(dt, renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360)));
   }
-  renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.setScissorTest(false); renderer.clear(); renderer.render(scene, camera);
+  renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.setScissorTest(false); { const half = !fancy; renderer.shadowMap.autoUpdate = !half; if (half) renderer.shadowMap.needsUpdate = ++tick % 2 > 0; } post.render(scene, camera, time, !fancy || my.gfx === 'fast');
   if (!$('stage').hidden && model) { const r = $('stage').getBoundingClientRect(); if (r.width > 20) { pose(model, { move: 0, pitch: Math.sin(time) * 0.08, stun: 0, act: Math.floor(time / 3) }, dt, {}); model.rotation.y = Math.PI + Math.sin(time * 0.7) * 0.5; stageCam.aspect = r.width / r.height; stageCam.updateProjectionMatrix(); renderer.setScissorTest(true); renderer.setScissor(r.x, innerHeight - r.bottom, r.width, r.height); renderer.setViewport(r.x, innerHeight - r.bottom, r.width, r.height); renderer.clearDepth(); renderer.render(stage, stageCam); } }
 }
 let waiting = [];
@@ -447,4 +522,4 @@ for (const q of STOPS) { const i = document.createElement('u'); i.textContent = 
 for (const [a, b] of TRAILS) { const i = document.createElement('s'); i.style.left = `${(a / LENGTH) * 100}%`; i.style.width = `${((Math.min(b, LENGTH) - a) / LENGTH) * 100}%`; $('track').append(i); }
 $('menu').addEventListener('pointerdown', () => wake());
 import('./vendor/rapier.js').then(async (m) => { await m.default.init(); R = m.default; await startDemo(); $('note').textContent = ''; document.body.classList.add('ready'); requestAnimationFrame(frame); }).catch((e) => { console.error(e); $('note').textContent = 'The game could not load. Please reload the page.'; });
-window.debug = { get sim() { return sim; }, get S() { return S; }, get me() { return me; }, get aim() { return aim; }, get goal() { return goal; }, get mini() { return mini; }, get my() { return my; }, act, hud, keys, press, fire, stop: () => (using = false), THREE, scene, sun, get land() { return land; }, get ready() { return !!R && !!land; }, renderer, camera, prepare, spotOf, roadProps, map: (b) => begin(7, lobby, b) };
+window.debug = { get sim() { return sim; }, get S() { return S; }, get me() { return me; }, get aim() { return aim; }, get goal() { return goal; }, get mini() { return mini; }, get my() { return my; }, act, hud, keys, press, fire, stop: () => (using = false), THREE, scene, sun, get land() { return land; }, get ready() { return !!R && !!land; }, renderer, camera, prepare, spotOf, roadProps, get fancy() { return fancy; }, set fancy(v) { fancy = v; }, map: (b) => begin(7, lobby, b) };

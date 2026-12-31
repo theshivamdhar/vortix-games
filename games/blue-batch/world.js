@@ -13,7 +13,7 @@ export const YARD = [ // everything in the yard that stops you
   wall(29.8, 30, -8, 8), wall(20, 30, -8, -7.8), wall(20, 30, 7.8, 8), wall(20, 20.2, -8, -1.4), wall(20, 20.2, 1.4, 8), wall(20, 30, -8, 8, 3.9, SHOP.tall),
   ...PUMPS.map(([x, z]) => wall(x - 0.35, x + 0.35, z - 0.5, z + 0.5, 1.9)), wall(12.75, 13.25, -6.25, -5.75, 5.6), wall(12.75, 13.25, 5.75, 6.25, 5.6), wall(9, 17, -7.5, 7.5, 6.3, 5.6),
   wall(26.2, 27, 3.2, 7.8, 1.1), wall(23, 24.2, -6.4, -2.4, 1.5), wall(26.6, 27.8, -6.4, -2.4, 1.5), wall(28.9, 29.8, -7.6, 1.6, 2.2), wall(20.2, 20.8, 5.6, 6.6, 1.9), wall(20.2, 21, 2.2, 4.4, 1),
-  wall(17.7, 18.7, -5.2, -4, 1.3), wall(18.8, 19.7, 5, 6.6, 1.9), wall(20.4, 21, -20.4, -19.8, 9),
+  wall(17.7, 18.7, -5.2, -4, 1.3), wall(18.8, 19.7, 5, 6.6, 1.9), wall(15.45, 17.35, 9.4, 14.6, 1.75), wall(20.4, 21, -20.4, -19.8, 9),
 ];
 // what the shop sells: where it lies, the price, what it does
 export const GOODS = {
@@ -21,6 +21,8 @@ export const GOODS = {
   sprinkles: { at: [27.2, 1.25, -5.6], price: 120, name: 'Crystal booster', does: 'the next slab gives 3 bags' }, chains: { at: [27.2, 1.25, -4.4], price: 80, name: 'Grip chains', does: 'hold the road on ice, oil and trails' }, bobble: { at: [27.2, 1.25, -3.2], price: 40, name: 'Bobblehead', does: 'dances on your dashboard' },
   disco: { at: [26.6, 1.4, 6.9], price: 90, name: 'Disco ball', does: 'party lights, and the pot cooks faster' },
 };
+// the red pickup with the supplies: the crates lie on its bed, the contact stands beside it
+export const PICKUP = { x: 16.4, z0: 9.4, z1: 14.6 }, BONES = [14.6, 0, 9.3], LOAD = Array.from({ length: 6 }, (_, i) => [15.85 + (i % 3) * 0.55, 0.92, 9.85 + Math.floor(i / 3) * 0.62]);
 export const ATM = [20.6, 1.3, 6.1], CLERK = [28.2, 0, 5.2];
 export const BIOMES = {
   desert: { glow: [1.75, 1.45, 1.15], name: 'Burning Desert', sky: 'desert', ground: 'sand', tint: 0xffffff, road: 0xa89a90, grip: 1, wall: 0, hill: 1, bend: [0.011, 0.021], sway: [0.6, 1.2], hairpin: 0.12, patch: 'sand', cars: 5, wood: [['cactus', 2.5, 6, 0.6], ['joshua', 3.5, 6, 0.28], ['sandrock', 1.5, 6, 0.12]], houses: ['saloon', 'pumpjack', 'watertower', 'pumpjack'] },
@@ -288,6 +290,8 @@ export function makeWorld(seed, wanted) {
     put('net', 0, 13.5, {}); put('tent', -9, 21, { r: 1.9, v: 0, turn: 0.5 }); put('tent', 9, 22, { r: 1.9, v: 1, turn: -0.4 }); put('fire', 0, 20, { r: 0.7 }); put('car', 12, 13.5, { r: 1.6, v: 1, turn: 1.2 }); put('hideout', -14, 10.5, { r: 0.4 }); put('drums', -5, 24.5, { r: 1 });
     raw('danger', slide.s - 46, slide.side * 8.6, 0, {}); raw('danger', river.s - 40, -slide.side * 8.6, 1, {});
   }
+  // deep mud on the trail, and a post to hook the winch to
+  const mud = { s: hide.s + 72, gone: 7 }; { const p = beside(mud.s + 19, 4.7, 0), q = beside(mud.s, 0, 0); Object.assign(mud, { x: q.x, z: q.z, h: q.h, post: [p.x, ground(p.x, p.z), p.z] }); addSolid({ x: p.x, z: p.z, r: 0.2, y: mud.post[1], thing: true }); }
   scatter(330, length - 160); on(1, () => scatter(FORK + 60, JOIN - 130));
   const boards = (start, stop) => { for (let s = start, i = Math.floor(roll * 6); s < stop; s += 150 + r() * 60, i++) if (calm(s, 5) && !dirt(s) && Math.abs(s - FORK) > 40) { const side = r() < 0.6 ? 1 : -1; place('board', s, side * 13.8, { wide: 1, v: i % 6, yaw: side * 1.32, steep: 5 }); } };
   boards(330, length - 60); on(1, () => boards(FORK + 90, JOIN - 60));
@@ -321,7 +325,7 @@ export function makeWorld(seed, wanted) {
   for (const o of sheds) for (let k = 0; k <= 5; k++) for (const side of [-1, 1]) { const p = beside(o.s + (k / 5) * o.long, side * (ROAD + 1.6), o.way || 0); addSolid({ x: p.x, z: p.z, y: p.y - 1, r: 0.45, pillar: true }); }
   const around = (px, pz) => { const i = Math.floor(px / 12), j = Math.floor(pz / 12), list = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = solid.get(`${i + a},${j + b}`); if (l) list.push(...l); } return list; };
   around.all = () => [...solid.values()].flat();
-  const world = { two, dirt, road2, river, stream, bridges, bridgeAt, slide, hide, crossings, forkDir, deal, trails, trailY, rough, stops, yardOf, onYard, decor, peaks, balloons, seed, id, biome, length, pts, at, beside, nearest, ground, land, base, cells, strip, bends, patches, sheds, rails, troubles, houses, trees, loose, around };
+  const world = { two, dirt, road2, river, stream, bridges, bridgeAt, slide, hide, mud, crossings, forkDir, deal, trails, trailY, rough, stops, yardOf, onYard, decor, peaks, balloons, seed, id, biome, length, pts, at, beside, nearest, ground, land, base, cells, strip, bends, patches, sheds, rails, troubles, houses, trees, loose, around };
   Object.defineProperty(world, 'route', { get: () => route, set: (v) => { route = v ? 1 : 0; } }); // the way that at() and beside() follow between FORK and JOIN
   return world;
 }

@@ -74,7 +74,7 @@ export function walk(me, S, land, dt, want) { // want: x right, z forward, jump,
           if ((o.tag === 'back' || o.tag === 'side') && S.doors[o.tag]) continue;
           if (l[0] < o.x0 - R || l[0] > o.x1 + R || l[2] < o.z0 - R || l[2] > o.z1 + R || l[1] >= o.y1 || l[1] + HIGH <= o.y0) continue;
           const rise = o.y1 - l[1], vy = me.f ? me.v[1] : me.v[1] - rv.v[1];
-          if (rise <= STEP && vy < 1.5 && !me.climb) { if (rise > 0.06) me.lift -= rise; l[1] = o.y1; floor = true; continue; }
+          if (rise <= (o.tag === 'step' ? 1.75 : STEP) && vy < 1.5 && !me.climb) { if (rise > 0.06) me.lift -= rise; l[1] = o.y1; floor = true; continue; }
           if (l[1] + HIGH - o.y0 < 0.3 && vy > 0 && !me.climb) { l[1] = o.y0 - HIGH; me.v[1] = 0; continue; }
           if (rise <= STEP && me.climb) { me.lift -= rise; l[1] = o.y1 + 0.01; floor = true; continue; }
           const d = [l[0] - (o.x0 - R), o.x1 + R - l[0], l[2] - (o.z0 - R), o.z1 + R - l[2]], k = d.indexOf(Math.min(...d));
@@ -108,7 +108,7 @@ export function walk(me, S, land, dt, want) { // want: x right, z forward, jump,
   return sound;
 }
 // moving about in the room: furniture pushes you to its free side, walls and ceiling simply stop you, only an open door lets you out
-const HEAD = TALL - HIGH, X = 1.9 - R, Z0 = -5.1 + R, Z1 = 5 - R;
+const HEAD = TALL - HIGH, WIDE = 0.42, X = 1.9 - WIDE, Z0 = -5.1 + R, Z1 = 5 - WIDE; // shoulders are wider than feet: nothing may poke through the wall
 function room(me, doors, before) {
   const p = me.p, back = doors.back && Math.abs(p[0]) < 0.46, side = doors.side && p[2] > -3.4 && p[2] < -2.6;
   if (back && p[2] > 5.12 + R) { me.in = false; me.near = [...p]; return; }

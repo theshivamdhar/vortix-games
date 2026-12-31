@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader, mergeGeometries } from './vendor/addons.js';
 import { makeWorld, ROAD, FORK, JOIN, CITY } from './world.js';
 import { buildScenery } from './scenery.js';
-import { add, box, tube, ball, ring, group, mat, sign, person, pose, bake, drawn, thing, STEEL, GLOW } from './parts.js';
+import { add, box, tube, ball, ring, group, mat, sign, bake, drawn, thing, STEEL, GLOW } from './parts.js';
+import { person, pose } from './people.js';
 import { TEST, SHAKE } from './layout.js';
 
 // Skies are bright (HDR) photos (Poly Haven, CC0) stored as two small pictures: the colours, and how much brighter each spot really is.
@@ -154,16 +155,22 @@ export async function buildLand(renderer, seed, wanted) {
   const money = group(gate); money.visible = false; money.userData.live = true; { const c = mat(0x5c3a21, { roughness: 0.5 }), cash = mat(0x59b368, { roughness: 0.8 }); box(0.56, 0.1, 0.4, c, 0, 0, 0, money, 0.03); box(0.5, 0.02, 0.34, 0x2a1a10, 0, 0.05, 0, money, 0.005); for (let i = 0; i < 9; i++) { box(0.14, 0.05, 0.09, cash, -0.16 + (i % 3) * 0.16, 0.08, -0.11 + Math.floor(i / 3) * 0.11, money, 0.008); box(0.03, 0.054, 0.094, 0xf6f2ea, -0.16 + (i % 3) * 0.16, 0.08, -0.11 + Math.floor(i / 3) * 0.11, money, 0); } const lid = group(money, 0, 0.05, -0.2); lid.rotation.x = -1.9; box(0.56, 0.08, 0.4, c, 0, 0.02, 0.2, lid, 0.03); }
   const board = document.createElement('canvas'); board.width = 512; board.height = 192; const bc = board.getContext('2d'), boardT = new THREE.CanvasTexture(board); boardT.colorSpace = THREE.SRGBColorSpace; own.push(boardT); const show = new THREE.Sprite(new THREE.SpriteMaterial({ map: boardT, transparent: true, depthTest: false, toneMapped: false })); show.scale.set(1.5, 0.56, 1); show.position.set(2.45, 1.8, -2.1); show.visible = false; show.renderOrder = 8; gate.add(show); own.push(show.material);
   kit.traverse((o) => { o.userData.live = true; }); for (const o of [bag, sample, money]) o.traverse((q) => { q.userData.live = true; });
-  bake(gate); const fires = new THREE.PointLight(0xffa04a, 0, 26, 1.4); fires.position.set(0, 2.6, -1); gate.add(fires);
+  bake(gate); 
   // Mama Okra, the bookkeeper and two men who only stand there
   const crew = [[2.6, 0, { suit: 3, skin: 2, hat: 1, face: 1 }], [0, 0, { suit: 6, skin: 0, hat: 3, face: 3 }], [4.9, -1.6, { suit: 7, skin: 3, hat: 6, face: 1 }], [-2.2, -1.4, { suit: 7, skin: 1, hat: 6, face: 1 }], [1.35, -2.55, { suit: 6, skin: 0, hat: 6, face: 1 }]].map(([x, z, look], i) => { const p = person(look); p.position.set(x, 0, z); p.rotation.y = Math.PI; if (!i) p.scale.setScalar(1.12); gate.add(p); p.userData.at = [x, z]; return p; });
   const deal = playDeal({ gate, crew, bag, sample, money, kit, liquid, show, bc, board, boardT });
 
-  out.world = w; out.gate = gate; out.group = g; out.sky = sky; out.S = null; out.okraHand = deal.hand;
+  // the deep mud on the mountain trail, with a post for the winch
+  { const M = w.mud, N = 26, L = 7, pos = [], uv = [], idx = [], c = Math.cos(M.h), s = Math.sin(M.h); for (let j = 0; j <= 10; j++) for (let i = 0; i <= N; i++) { const a = (i / N) * Math.PI * 2, r = j / 10, wob = 1 + 0.12 * Math.sin(a * 3 + 1) + 0.07 * Math.sin(a * 7), x = Math.cos(a) * r * 4.3 * wob, z = Math.sin(a) * r * L * wob, X = M.x + x * c - z * s, Z = M.z + x * s + z * c; pos.push(X, w.ground(X, Z) + 0.045, Z); uv.push(Math.cos(a) * r * 0.5 + 0.5, Math.sin(a) * r * 0.5 + 0.5); } for (let j = 0; j < 10; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b2 = a + N + 1; idx.push(a, a + 1, b2, a + 1, b2 + 1, b2); }
+    const map = drawn(512, 512, (q) => { q.clearRect(0, 0, 512, 512); const e = q.createRadialGradient(256, 256, 120, 256, 256, 256); e.addColorStop(0, '#3a2817ff'); e.addColorStop(0.7, '#46311ef0'); e.addColorStop(1, '#5a412800'); q.fillStyle = e; q.fillRect(0, 0, 512, 512); for (let i = 0; i < 130; i++) { const a = i * 2.4, r = Math.sqrt(i / 130) * 215; q.fillStyle = i % 3 ? '#1f140a55' : '#7a5c3a55'; q.beginPath(); q.ellipse(256 + Math.cos(a) * r, 256 + Math.sin(a) * r, 8 + (i % 7) * 4, 4 + (i % 5) * 2, a, 0, 7); q.fill(); } for (const x of [176, 336]) for (let y = 40; y < 480; y += 9) { q.fillStyle = '#170e0690'; q.fillRect(x - 19 + (y % 2) * 3, y, 38, 5); } });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals(); const m = std({ map, transparent: true, roughness: 0.16, metalness: 0.1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }); const q = new THREE.Mesh(geo, m); q.receiveShadow = true; g.add(q); own.push(geo, map);
+    const p = group(g, ...M.post); tube(0.14, 1.9, 0x6b4a28, 0, 0.7, 0, p, 0.12); for (const y of [0.75, 1.05, 1.35]) tube(0.146, 0.15, y === 1.05 ? 0x17171a : mat(0xf2b705, GLOW(0xf2a005, 0.6)), 0, y, 0, p, 0.144); ring(0.17, 0.025, mat(0xc6ccd4, STEEL), 0, 0.9, 0, p, Math.PI / 2); { const a = add(new THREE.PlaneGeometry(0.9, 0.3), sign('WINCH HERE', 3, 1, '#f2b705', '#17171a', 84), 0, 1.9, 0, p, 0, Math.PI - M.h + Math.PI); a.material = Object.assign(a.material.clone(), { side: THREE.DoubleSide }); tube(0.03, 0.5, 0x3a4048, 0, 1.75, -0.03, p); } }
+
+  out.lamp = scenery.light; out.world = w; out.gate = gate; out.group = g; out.sky = sky; out.S = null; out.okraHand = deal.hand;
   out.update = (eye, dt, time) => {
     scenery.update(eye, dt, time); water.update(eye, dt, time); out.roar = water.near(eye);
     for (const [m, y] of floats) { m.position.y = y + Math.sin(time) * 0.6; m.rotation.y += dt * 0.4; }
-    const close = (eye.x - end.x) ** 2 + (eye.z - end.z) ** 2 < 14000; for (const p of crew) p.visible = close; fires.intensity = close ? 22 + Math.sin(time * 11) * 3 + Math.sin(time * 7.3) * 3 : 0;
+    const close = (eye.x - end.x) ** 2 + (eye.z - end.z) ** 2 < 14000; for (const p of crew) p.visible = close; if (close) { const l = scenery.light; l.visible = true; l.color.set(0xffa04a); l.distance = 26; l.intensity = 22 + Math.sin(time * 11) * 3 + Math.sin(time * 7.3) * 3; gate.localToWorld(l.position.set(0, 2.6, -1)); } // one lamp for the shop and the fires: every lamp makes the whole picture slower, also when it is off
     if (close) deal.update(out.S, eye, dt, time);
     if ((out.cull -= dt) > 0) return; out.cull = 0.35;
     for (const k of crowds) { let c = 0; for (const [from, to] of [[0, 2600], [2600, k.reach]]) { if (from) k.m.userData.close = c; for (let i = 0; i < k.n; i++) { const o = i * 16, d2 = (k.all[o + 12] - eye.x) ** 2 + (k.all[o + 14] - eye.z) ** 2; if (d2 < from || d2 >= to) continue; k.m.instanceMatrix.array.set(k.all.subarray(o, o + 16), c * 16); if (k.col) k.m.instanceColor.array.set(k.col.subarray(i * 3, i * 3 + 3), c * 3); c++; } } k.m.count = c; k.m.instanceMatrix.needsUpdate = true; if (k.col) k.m.instanceColor.needsUpdate = true; }
@@ -206,7 +213,7 @@ function playDeal({ gate, crew, bag, sample, money, kit, liquid, show, bc, board
   const face = (p, yaw, dt) => { p.rotation.y += Math.atan2(Math.sin(yaw - p.rotation.y), Math.cos(yaw - p.rotation.y)) * Math.min(1, dt * 7); };
   const look = (p, x, z, dt) => face(p, Math.atan2(-(x - p.position.x), -(z - p.position.z)), dt);
   const board = (a, b2, color, k) => { const key = a + b2 + color; if (key !== shown) { shown = key; bc.clearRect(0, 0, 512, 192); bc.fillStyle = '#0b1118ee'; bc.beginPath(); bc.roundRect(6, 6, 500, 180, 26); bc.fill(); bc.textAlign = 'center'; bc.fillStyle = '#93a3b3'; bc.font = '800 32px system-ui'; bc.fillText(a, 256, 52); bc.fillStyle = color; bc.font = '900 92px "Arial Black", system-ui'; bc.fillText(b2, 256, 146, 470); boardT.needsUpdate = true; } show.visible = true; show.material.opacity = k; };
-  const hand = (out) => { okra.updateMatrixWorld(); return okra.userData.arms[1].b.localToWorld(out.set(0, -0.29, 0)); };
+  const hand = (out) => { okra.updateMatrixWorld(); return okra.userData.arms[1].h.localToWorld(out.set(0, -0.05, 0)); };
   return { hand, update(S, eye, dt, time) {
     const d = S?.deal, step = d?.step || 'come', e = gate.worldToLocal(v.copy(eye)), ex = e.x, ez = e.z, t = step === 'test' ? TEST - d.t : step === 'offer' || step === 'shake' || step === 'done' ? 99 : -1, seen = Math.hypot(ex - 2.6, ez) < 16, n = Math.max(1, S?.sold?.length || 1), good = (d?.q || 0) * 100 >= (S?.pure || 0);
     const still = { move: 0, pitch: 0, stun: 0, act: 0 }, idle = (p, i) => { let m = 0; const [x, z] = p.userData.at; m = walk(p, x, z, dt); if (!m && seen) look(p, ex, ez, dt); pose(p, { ...still, move: m, pitch: Math.sin(time * 1.3 + i) * 0.06 }, dt, { gest: 0 }); };
