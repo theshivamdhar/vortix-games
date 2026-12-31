@@ -101,6 +101,10 @@ export function person(l, ghost) { // the face looks to -z
   g.userData = { pack, hips, torso, head, arms, legs, hand, walk: 0, act: 0, swing: 0, t: Math.random() * 9 };
   if (ghost) { const m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); g.traverse((o) => { if (o.isMesh) { o.material = m; o.castShadow = o !== front; } }); }
   void skull;
+  // each stiff part of the body becomes a few pieces, and only the big ones throw a shadow
+  const joints = [hips, torso, head, hand, pack, ...arms.flatMap((l) => [l.a, l.b]), ...legs.flatMap((l) => [l.a, l.b])];
+  g.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius < 0.17) o.castShadow = false; } });
+  for (const j of joints) j.userData.live = true; for (const j of joints) if (j !== hand) bake(j);
   return g;
 }
 const to = (o, k, x, y = 0, z = 0) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.y += (y - o.rotation.y) * k; o.rotation.z += (z - o.rotation.z) * k; };
@@ -141,10 +145,6 @@ export function thing(kind) {
   if (kind === 'saw') { box(0.18, 0.2, 0.3, mat(0xff7a1a, { roughness: 0.4 }), 0, 0, 0.14, g, 0.05); box(0.19, 0.07, 0.2, 0x26262b, 0, 0.09, 0.14, g, 0.03); box(0.025, 0.1, 0.46, S(0xd2d7dd), 0, -0.02, -0.22, g, 0.012); box(0.03, 0.115, 0.44, mat(0x222226, { roughness: 0.5 }), 0, -0.02, -0.215, g, 0.012).scale.x = 0.5; box(0.03, 0.03, 0.22, 0x17171a, 0, 0.17, 0.08, g, 0.01); for (const z of [0, 0.17]) box(0.03, 0.1, 0.03, 0x17171a, 0, 0.13, z, g, 0.01); }
   if (kind === 'tire' || kind === 'flat') { const w = wheel(kind === 'flat'); w.rotation.y = Math.PI / 2; g.add(w); }
   if (kind === 'water' || kind === 'gas') { const c = kind === 'water' ? 0x2f7fe0 : 0xd8322a; box(0.28, 0.38, 0.38, mat(c, { roughness: 0.45 }), 0, -0.03, 0, g, 0.05); box(0.05, 0.05, 0.22, mat(c, { roughness: 0.45 }), 0, 0.2, 0.04, g, 0.02); for (const z of [-0.05, 0.14]) box(0.05, 0.08, 0.04, mat(c, { roughness: 0.45 }), 0, 0.16, z, g, 0.01); tube(0.035, 0.16, 0xf2d21a, 0, 0.2, -0.17, g, 0.025, -0.7); add(new THREE.PlaneGeometry(0.28, 0.16), sign(kind === 'water' ? 'WATER' : 'FUEL', 1.75, 1, kind === 'water' ? '#1c57a6' : '#7d130e', '#fff', 120), 0.142, -0.02, 0, g, 0, Math.PI / 2); add(new THREE.PlaneGeometry(0.28, 0.16), sign(kind === 'water' ? 'WATER' : 'FUEL', 1.75, 1, kind === 'water' ? '#1c57a6' : '#7d130e', '#fff', 120), -0.142, -0.02, 0, g, 0, -Math.PI / 2); }
-  if (kind === 'goat') {
-    const fur = mat(0xf1ece0, { roughness: 1 }), horn = mat(0x6b5a44); box(0.4, 0.4, 0.72, fur, 0, 0.05, 0, g, 0.12); const h = group(g, 0, 0.3, 0.42); box(0.26, 0.28, 0.32, fur, 0, 0.08, 0.02, h, 0.08); box(0.17, 0.14, 0.14, 0xe8b7a8, 0, 0.02, 0.2, h, 0.05); box(0.08, 0.16, 0.05, fur, 0, -0.12, 0.17, h, 0.02);
-    for (const s of [-1, 1]) { box(0.13, 0.05, 0.09, fur, s * 0.18, 0.12, -0.03, h, 0.02).rotation.z = s * -0.5; tube(0.045, 0.24, horn, s * 0.07, 0.3, -0.05, h, 0.008, -0.5, s * -0.2); ball(0.045, 0xffe36b, s * 0.1, 0.14, 0.16, h); box(0.04, 0.02, 0.03, 0x111111, s * 0.1, 0.14, 0.195, h, 0); for (const z of [-0.25, 0.25]) { box(0.1, 0.3, 0.1, fur, s * 0.13, -0.2, z, g, 0.03); box(0.105, 0.07, 0.11, horn, s * 0.13, -0.33, z, g, 0.02); } } box(0.08, 0.16, 0.06, fur, 0, 0.26, -0.38, g, 0.03).rotation.x = -0.6;
-  }
   return bake(g);
 }
 export function wheel(flat) {
@@ -169,5 +169,12 @@ export function roadThing(kind) {
   if (kind === 'sign') { tube(0.04, 2.2, mat(0x8d949c, STEEL), 0, 0, 0, g); const t = add(new THREE.CylinderGeometry(0.62, 0.62, 0.04, 4), sign('TROUBLE\nAHEAD', 1, 1, '#f2b705', '#17171a', 76), 0, 0.75, 0, g, Math.PI / 2, 0, 0); t.rotation.set(Math.PI / 2, 0, 0); }
   if (kind === 'stump') { const w = mat(0x6b4a2c, { roughness: 1 }); tube(0.62, 1.2, w, 0, 0, 0, g, 0.52); tube(0.5, 0.04, 0xd9b27c, 0, 0.61, 0, g); ring(0.3, 0.012, 0xa97f49, 0, 0.63, 0, g, Math.PI / 2); ring(0.15, 0.012, 0xa97f49, 0, 0.63, 0, g, Math.PI / 2); ring(0.6, 0.05, mat(0xf2b705, STEEL), 0, 0.1, 0, g, Math.PI / 2); }
   if (kind === 'log' || kind === 'piece') { const l = kind === 'log' ? 9.2 : 3, w = mat(0x664526, { roughness: 1 }); tube(0.5, l, w, 0, 0, 0, g, 0.46, 0, Math.PI / 2); for (const x of [-l / 2, l / 2]) { tube(0.44, 0.03, 0xd9b27c, x, 0, 0, g, 0.44, 0, Math.PI / 2); tube(0.2, 0.05, 0xb98d55, x, 0, 0, g, 0.2, 0, Math.PI / 2); } if (l > 5) for (let i = 0; i < 7; i++) { const x = -3.6 + i * 1.2, b = tube(0.09, 1.1, w, x, 0.5, 0, group(g), 0.04); b.parent.rotation.x = i * 1.9; add(new THREE.IcosahedronGeometry(0.5, 1), mat(0x4c7a34, { roughness: 1, flatShading: true }), x, 1.1, 0, b.parent); } }
+  if (kind.startsWith('car')) { // the nose looks to -z
+    const n = +kind[3], paint = mat([0xe2483d, 0x2f8f9e, 0xf0b52e][n], { metalness: 0.35, roughness: 0.28 }), gl = mat(0x1b2936, { roughness: 0.05, metalness: 0.4 }), w = [1.86, 1.96, 1.76][n], l = [4.2, 4.7, 3.7][n];
+    box(w, 0.52, l, paint, 0, -0.14, 0, g, 0.16); box(w + 0.04, 0.16, l + 0.06, 0x202329, 0, -0.36, 0, g, 0.06);
+    if (n === 1) { box(w - 0.12, 0.62, 1.5, gl, 0, 0.42, -0.55, g, 0.14); box(w - 0.16, 0.08, 1.25, paint, 0, 0.74, -0.5, g, 0.04); for (const s of [-1, 1]) box(0.1, 0.34, 2, paint, s * (w / 2 - 0.05), 0.26, 1.3, g, 0.03); box(w, 0.34, 0.1, paint, 0, 0.26, 2.3, g, 0.03); for (let i = 0; i < 3; i++) box(0.5, 0.42, 0.5, 0xb27b43, -0.55 + i * 0.55, 0.3, 1.2 + (i % 2) * 0.5, g, 0.02); }
+    else { box(w - 0.18, 0.56, l * 0.52, gl, 0, 0.38, 0.15, g, 0.17); box(w - 0.24, 0.08, l * 0.4, paint, 0, 0.67, 0.18, g, 0.04); if (!n) { box(0.7, 0.3, 1, 0x7a4a24, 0, 0.86, 0.2, g, 0.05); box(0.5, 0.2, 0.7, 0x4c7a34, 0.1, 1.08, 0.2, g, 0.05); } }
+    for (const s of [-1, 1]) { box(0.36, 0.16, 0.06, mat(0xfff3c4, GLOW(0xffe9a0, 1.8)), s * w * 0.34, -0.06, -l / 2 - 0.01, g, 0.02); box(0.34, 0.14, 0.06, mat(0xff2a1a, GLOW(0xff2a1a, 1)), s * w * 0.35, -0.04, l / 2 + 0.01, g, 0.02); for (const z of [-0.31, 0.31]) { tube(0.35, 0.26, 0x141416, s * (w / 2 - 0.08), -0.4, z * l, g, 0.35, 0, Math.PI / 2); tube(0.19, 0.28, mat(0xd8dde3, STEEL), s * (w / 2 - 0.08), -0.4, z * l, g, 0.19, 0, Math.PI / 2); } }
+  }
   return bake(g);
 }

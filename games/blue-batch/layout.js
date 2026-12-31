@@ -18,9 +18,9 @@ export const LADDER = { x0: 0.8, x1: 1.75, z0: 5.1, z1: 5.8 };
 export const WHEELS = [[-1.72, -4.3], [1.72, -4.3], [-1.72, 3], [1.72, 3]], WHEEL_R = 0.55, FLAT = 2;
 export const SEAT = [-1, 0.42, -4.12], WINCH = [0, -0.3, -7.25];
 export const HOME = { wrench: [-1.8, 1.45, 1.85], ext: [-1.72, 1.05, 2.4], saw: [-1.72, 1.4, 2.95], tire: [-1.31, 0.32, 4], water: [1.6, 0.3, 3.45], gas: [1.6, 0.3, 4.15] };
-export const SPOT = { sugar: [-1.55, 1, -2.65], syrup: [-1.55, 1, -1.9], dye: [-1.55, 1, -1.15], pot: [1.55, 1.2, -1.6], knob: [1.2, 0.72, -1.02], cooler: [1.5, 1.05, 0.1], table: [-1.5, 1, 0.5], rack: [1.6, 1.1, 2.1], seat: [-1, 0.95, -4.1], back: [0, 1.2, 5.06], side: [1.97, 1.2, -3], radio: [0.1, 1.08, -5.3], vent: [0.5, 2.85, 0.6], wheel: [-2.02, -0.65, 3], hood: [0, 0.95, -6.6], cap: [-2.05, 0.35, 1.2], winch: WINCH, push: [0, 0.4, 5.2] };
+export const SPOT = { sugar: [-1.55, 1, -2.65], syrup: [-1.55, 1, -1.9], dye: [-1.55, 1, -1.15], pot: [1.55, 1.2, -1.6], knob: [1.2, 0.72, -1.02], cooler: [1.5, 1.05, 0.1], table: [-1.5, 1, 0.5], rack: [1.6, 1.1, 2.1], seat: [-1, 0.95, -4.1], back: [0, 1.2, 5.06], side: [1.97, 1.2, -3], radio: [0.1, 1.08, -5.3], vent: [0.5, 2.85, 0.6], wheel: [-2.02, -0.65, 3], hood: [0, 0.95, -6.6], cap: [-2.05, 0.35, 1.2], winch: WINCH, push: [0, 0.4, 5.2], fuse: [1.86, 1.45, 3.22] };
 export const FOOD = ['sugar', 'syrup', 'dye'], TOOLS = Object.keys(HOME);
-export const NAMES = { sugar: 'Sugar', syrup: 'Syrup', dye: 'Blue dye', tray: 'Hot tray', slab: 'Candy slab', box: 'Candy box', wrench: 'Wrench', ext: 'Extinguisher', saw: 'Chainsaw', tire: 'Spare tyre', water: 'Water can', gas: 'Fuel can', goat: 'Angry goat', flat: 'Flat tyre', hook: 'Winch hook' };
+export const NAMES = { sugar: 'Sugar', syrup: 'Syrup', dye: 'Blue dye', tray: 'Hot tray', slab: 'Candy slab', box: 'Candy box', wrench: 'Wrench', ext: 'Extinguisher', saw: 'Chainsaw', tire: 'Spare tyre', water: 'Water can', gas: 'Fuel can', flat: 'Flat tyre', hook: 'Winch hook' };
 export const inside = (x, y, z) => x > -2.05 && x < 2.05 && y > -0.35 && y < TALL && z > -5.8 && z < 5.12;
 export const upon = (x, y, z) => x > -2.1 && x < 2.1 && y > TALL && y < 4.6 && z > -5.1 && z < 5.2;
 
@@ -46,10 +46,11 @@ export function targets(S, me) {
   if (kind === 'box') add('rack', 'Pack the box', 0.65);
   else if (S.rack.length) add('rack', `${S.rack.length} of ${S.goal} boxes packed`, 0.5, { info: true });
   if (TOOLS.includes(kind)) add(kind, `Hang up the ${NAMES[kind].toLowerCase()}`, 0.3);
-  if (S.driver === me.id) return [{ id: 'seat', c: SPOT.seat, r: 1, f: 1, text: S.solo ? 'Leave the wheel' : 'You are the driver', info: !S.solo, seat: true }];
-  if (S.solo) add('seat', 'Drive', 0.45);
+  if (S.driver === me.id) return [{ id: 'seat', c: SPOT.seat, r: 1, f: 1, text: S.solo || S.players.length < 2 ? 'Leave the wheel' : 'You are the driver', info: !S.solo && S.players.length > 1, seat: true }];
+  if (S.solo || S.driver < 0) add('seat', S.solo ? 'Take the wheel' : 'Drive', 0.45);
   add('back', S.doors.back ? 'Close the door' : 'Open the door', 0.6); add('side', S.doors.side ? 'Close the door' : 'Open the door', 0.5);
   add('radio', S.radio ? 'Radio off' : 'Radio on', 0.2);
+  if (S.fuse) add('fuse', `Reset the fuses (${S.fuse})`, 0.3);
   if (S.vent) add('vent', 'Pull out the nest!', 0.45, { hold: true });
   add('winch', kind === 'hook' ? 'Put the hook back' : S.hook.on ? 'Release the rope' : 'Take the winch hook', 0.4, { info: !!kind && kind !== 'hook' });
   if (t?.kind === 'tire') {
@@ -61,7 +62,7 @@ export function targets(S, me) {
   if (t?.kind === 'engine') add('hood', kind === 'water' ? 'Pour in the water' : 'Overheated: bring the water can', 0.75, { hold: kind === 'water', info: kind !== 'water' });
   if (t?.kind === 'fuel') add('cap', kind === 'gas' ? 'Fill the tank' : 'Empty tank: bring the fuel can', 0.35, { hold: kind === 'gas', info: kind !== 'gas' });
   if (t?.kind === 'mud' && !kind) add('push', 'PUSH!', 0.9, { hold: true });
-  for (const i of S.items) if (i.by === null && !kind) list.push({ id: `i${i.id}`, c: i.p, r: i.kind === 'tire' || i.kind === 'goat' ? 0.4 : 0.26, f: i.f, text: `Take ${i.kind === 'goat' ? 'the goat' : NAMES[i.kind].toLowerCase()}` });
+  for (const i of S.items) if (i.by === null && !kind) list.push({ id: `i${i.id}`, c: i.p, r: i.kind === 'tire' ? 0.4 : 0.26, f: i.f, text: `Take ${NAMES[i.kind].toLowerCase()}` });
   for (const p of S.props) {
     if (kind === 'hook') list.push({ id: `p${p.i}`, c: p.kind === 'log' ? p.end : p.p, r: 0.9, f: 0, text: `Hook the ${p.kind}` });
     else if (p.kind === 'log') list.push({ id: `p${p.i}`, c: p.p, r: 1.5, f: 0, text: kind === 'saw' ? 'Cut the log' : 'Bring the chainsaw, or use the winch', hold: kind === 'saw', info: kind !== 'saw' });

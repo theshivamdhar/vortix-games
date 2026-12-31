@@ -77,6 +77,7 @@ export function makeVan() {
   { const r = cube(1.3, 0.012, 2.4, new THREE.MeshStandardMaterial({ roughness: 1, map: drawn(256, 512, (c) => { c.fillStyle = '#8e2f2a'; c.fillRect(0, 0, 256, 512); for (let i = 0; i < 9; i++) { c.strokeStyle = ['#e8b23a', '#1d6f7a', '#f1e3c4'][i % 3]; c.lineWidth = 10; c.strokeRect(16 + i * 12, 16 + i * 24, 224 - i * 24, 480 - i * 48); } }) }), 0, 0.012, 1.4); r.castShadow = false; }
   for (let i = 0; i < 12; i++) ball(0.028, mat([0xff5a5a, 0xffd23f, 0x4ade80, 0x35c8ff][i % 4], GLOW([0xff3a3a, 0xffc21f, 0x2ade60, 0x15a8ff][i % 4], 1.6)), -1.8, 2.36 - Math.abs(Math.sin(i * 0.9)) * 0.09, -3.2 + i * 0.62, fix);
   for (const z of [-1.6, 2.4]) { box(0.5, 0.05, 0.22, mat(0xfff3d6, GLOW(0xffe0a8, 2.2)), 0, 2.46, z, fix, 0.02); }
+  box(0.07, 0.42, 0.3, mat(0x6f7a86, STEEL), 1.88, 1.45, 3.22, fix, 0.02); for (let i = 0; i < 4; i++) box(0.03, 0.05, 0.1, 0x17171a, 1.835, 1.58 - i * 0.085, 3.22, fix, 0.005); add(new THREE.PlaneGeometry(0.26, 0.09), sign('FUSES', 2.9, 1, '#f2b705', '#17171a', 110), 1.885, 1.74, 3.22, fix, 0, -Math.PI / 2);
   bake(fix);
 
   // ----- moving parts -----
@@ -87,7 +88,7 @@ export function makeVan() {
   const column = group(g, SEAT[0], 1.02, -4.93); column.rotation.x = -1.05; const steer = group(column); ring(0.21, 0.025, 0x141416, 0, 0, 0, steer); for (const a of [0.4, 2.7, 4.71]) { const s = box(0.2, 0.035, 0.02, chrome, Math.cos(a) * 0.1, Math.sin(a) * 0.1, 0, steer, 0.008); s.rotation.z = a; } tube(0.05, 0.04, 0x141416, 0, 0, 0.01, steer, 0.05, Math.PI / 2); tube(0.03, 0.5, 0x141416, 0, 0, -0.25, column, 0.03, Math.PI / 2);
   // the instruments are a small screen
   const c = document.createElement('canvas'); c.width = 512; c.height = 160; const cg = c.getContext('2d'), dial = new THREE.CanvasTexture(c); dial.colorSpace = THREE.SRGBColorSpace;
-  const face = add(new THREE.PlaneGeometry(0.8, 0.25), new THREE.MeshBasicMaterial({ map: dial }), SEAT[0], 1.25, -5.13, g, -0.25); face.castShadow = false; let drawnAt = 0;
+  const face = add(new THREE.PlaneGeometry(0.58, 0.18), new THREE.MeshBasicMaterial({ map: dial }), SEAT[0], 1.2, -5.13, g, -0.35); face.castShadow = false; let drawnAt = 0;
   const radio = group(g, SPOT.radio[0], SPOT.radio[1], SPOT.radio[2]); box(0.4, 0.17, 0.16, 0x1d1f25, 0, 0, 0, radio, 0.02); const glowR = box(0.17, 0.06, 0.01, mat(0x0a2a18), 0, 0.02, 0.083, radio, 0); for (const x of [-0.14, 0.14]) tube(0.03, 0.03, chrome, x, 0, 0.09, radio, 0.03, Math.PI / 2);
   // stove: pot, soup, knob, thermometer
   const pot = group(g, SPOT.pot[0], 0.95, SPOT.pot[2]); add(new THREE.CylinderGeometry(0.29, 0.26, 0.36, 28, 1, true), Object.assign(S(0xb4bbc4).clone(), { side: THREE.DoubleSide }), 0, 0.18, 0, pot); tube(0.26, 0.02, S(0xb4bbc4), 0, 0.01, 0, pot); ring(0.29, 0.015, chrome, 0, 0.36, 0, pot, Math.PI / 2); for (const s of [-1, 1]) box(0.05, 0.04, 0.14, dark, 0, 0.29, s * 0.33, pot, 0.015);
@@ -104,6 +105,9 @@ export function makeVan() {
   const steamAt = [0, 0.95, -6.5], hood = group(g, 0, 0.98, -5.95); box(3.5, 0.06, 1.15, skin, 0, 0, -0.55, hood, 0.03); box(0.7, 0.03, 1.1, orange, 0, 0.03, -0.55, hood, 0.01);
   function boxShape() { const b = group(); box(0.4, 0.3, 0.4, mat(0xc79356, { roughness: 0.9 }), 0, 0, 0, b, 0.015); box(0.09, 0.305, 0.405, 0xe9d7a6, 0, 0, 0, b, 0.01); return bake(b); }
 
+  const fuseLamp = box(0.03, 0.05, 0.05, mat(0x35d06a, GLOW(0x35d06a, 1.5)), 1.835, 1.27, 3.22, g, 0.01);
+  // small things inside the RV need no shadow of their own
+  for (const o of g.children) if (o !== fix && o !== back && o !== sideD && !wheels.some((w) => w.h === o)) o.traverse((m) => { if (m.isMesh) m.castShadow = false; });
   const near = (a, b, k) => a + (b - a) * k; let swing = 0, wasHits = 0;
   return { group: g, lamps, steamAt, update(S, dt, time) {
     const { rv, pot: P, trouble: t } = S, k = Math.min(1, dt * 8), flat = t?.kind === 'tire';
@@ -112,6 +116,7 @@ export function makeVan() {
     steer.rotation.z = near(steer.rotation.z, -rv.steer * 2, k); hood.rotation.x = near(hood.rotation.x, t?.kind === 'engine' ? 0.95 : 0, k);
     if (time - drawnAt > 0.09) { drawnAt = time; const kmh = Math.abs(rv.speed) * 3.6, G = (x, v, name, warn) => { cg.lineWidth = 9; cg.strokeStyle = '#2c3038'; cg.beginPath(); cg.arc(x, 88, 54, 2.4, 7.02); cg.stroke(); cg.strokeStyle = warn ? '#ff3a22' : '#35c8ff'; cg.beginPath(); cg.arc(x, 88, 54, 2.4, 2.4 + 4.62 * Math.min(1, v)); cg.stroke(); cg.fillStyle = warn ? '#ff3a22' : '#9fb0c0'; cg.font = '700 20px system-ui'; cg.fillText(name, x, 140); };
       cg.fillStyle = '#0c0e12'; cg.fillRect(0, 0, 512, 160); cg.textAlign = 'center'; const dry = t?.kind === 'fuel', hot = t?.kind === 'engine'; G(256, kmh / 90, 'km/h'); G(90, dry ? 0.02 : 1 - S.progress * 0.6, 'FUEL', dry && time % 0.6 < 0.3); G(422, hot ? 1 : 0.35 + Math.abs(rv.gas) * 0.15, 'HEAT', hot && time % 0.6 < 0.3); cg.fillStyle = '#fff'; cg.font = '900 44px system-ui'; cg.fillText(Math.round(kmh), 256, 102); cg.font = '26px system-ui'; cg.fillText('⛽', 90, 98); cg.fillText('🌡', 422, 98); dial.needsUpdate = true; }
+    fuseLamp.material = S.fuse ? mat(0xff3a22, GLOW(0xff3a22, time % 0.5 < 0.25 ? 3 : 0.3)) : mat(0x35d06a, GLOW(0x35d06a, 1.5));
     glowR.material = S.radio ? mat(0x2aff8a, GLOW(0x2aff8a, 1.5)) : mat(0x0a2a18);
     const n = P.has.length; soup.visible = n > 0; soup.position.y = 0.05 + n * 0.075; soupM.color.set(P.done || P.cook > 0.6 ? 0x1fb4ff : n === 3 ? 0x4a86d8 : P.has.includes('dye') ? 0x2a7ae0 : P.has.includes('syrup') ? 0xc87a2a : 0xf0ece0); soupM.emissive.set(P.done ? 0x0a70d0 : 0x000000);
     const boil = n && P.temp > 80 ? Math.min(1, (P.temp - 80) / 50) : 0; bubbles.forEach((b, i) => { const c = (time * (1.2 + (i % 3) * 0.4) + i * 0.37) % 1; b.visible = boil > 0 && i < 2 + boil * 7; b.position.set(Math.sin(i * 2.4 + Math.floor(time * 1.4 + i)) * 0.17, soup.position.y + 0.005, Math.cos(i * 4.1 + Math.floor(time * 1.4 + i)) * 0.17); b.scale.setScalar(0.4 + c * 1.1); });
