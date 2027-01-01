@@ -1,8 +1,8 @@
 // The whole trip: physics (Rapier) and rules. Only the owner of a room runs this, 60 steps a second.
 // Players walk on their own computer (walk.js) and tell this file where they are.
 import { makeWorld, ROAD, STOPS, YARD, LOT, LANE, GOODS, PUMPS, LOAD, FORK, JOIN } from './world.js';
-import { chapter, goalOf } from './story.js';
-import { SUP, EACH, SOLIDS, HX, HOME, SPOT, FOOD, TOOLS, NAMES, WHEELS, WHEEL_R, FLAT, SEAT, SEATS, TEST, SHAKE, LOOK, TALL, inside, upon, targets } from './layout.js';
+import { chapter, goalOf, PEOPLE } from './story.js';
+import { SUP, EACH, SOLIDS, HX, HOME, SPOT, FOOD, TOOLS, NAMES, WHEELS, WHEEL_R, FLAT, SEAT, SEATS, TEST, SHAKE, LOOK, GUNS, roundAt, TALL, inside, upon, targets } from './layout.js';
 
 export const TIME = 600, OVERTIME = 90, SWAP = 60, SWAP2 = 75, DT = 1 / 60, MATE = 99; // MATE: your cousin, who does the other job when you play alone
 export { goalOf };
@@ -12,11 +12,9 @@ const torque = (rpm) => 285 * clamp(1 - ((rpm - 2500) / 3300) ** 2, 0.25, 1) * (
 const LAND = 1, RV = 2, ITEM = 4, BODY = 8, HEAVY = 16;
 const groups = (me, others) => ((me << 16) | others) >>> 0;
 const rand = (a, b) => a + Math.random() * (b - a), pick = (l) => l[Math.floor(Math.random() * l.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const SHAPE = { sugar: [0.17, 0.2, 0.12, 2], syrup: [0.12, 0.2, 0.12, 2], dye: [0.15, 0.15, 0.15, 1.5], tray: [0.3, 0.05, 0.2, 2], slab: [0.28, 0.05, 0.18, 2.5], box: [0.2, 0.16, 0.2, 2.5], wrench: [0.06, 0.04, 0.24, 2], ext: [0.13, 0.28, 0.13, 5], chicken: [0.1, 0.17, 0.1, 0.8], sup0: [0.25, 0.18, 0.19, 6], sup1: [0.25, 0.18, 0.19, 6], sup2: [0.25, 0.18, 0.19, 6], duffel: [0.34, 0.17, 0.18, 8], tire: [0.5, 0.5, 0.16, 14], water: [0.15, 0.22, 0.2, 6], gas: [0.15, 0.22, 0.2, 6], flat: [0.5, 0.5, 0.16, 14] };
+const SHAPE = { sugar: [0.17, 0.2, 0.12, 2], syrup: [0.12, 0.2, 0.12, 2], dye: [0.15, 0.15, 0.15, 1.5], tray: [0.3, 0.05, 0.2, 2], slab: [0.28, 0.05, 0.18, 2.5], box: [0.2, 0.16, 0.2, 2.5], wrench: [0.06, 0.04, 0.24, 2], ext: [0.13, 0.28, 0.13, 5], chicken: [0.1, 0.17, 0.1, 0.8], sup0: [0.25, 0.18, 0.19, 6], sup1: [0.25, 0.18, 0.19, 6], sup2: [0.25, 0.18, 0.19, 6], duffel: [0.34, 0.17, 0.18, 8], tire: [0.5, 0.5, 0.16, 14], water: [0.15, 0.22, 0.2, 6], gas: [0.15, 0.22, 0.2, 6], flat: [0.5, 0.5, 0.16, 14], pistol: [0.04, 0.09, 0.14, 1.5], revolver: [0.04, 0.09, 0.15, 1.6], shotgun: [0.04, 0.08, 0.42, 3] };
 const LOOSE = { hay: [0.62, 0.45, 0.62, 45], mailbox: [0.16, 0.6, 0.24, 7], bin: [0.3, 0.45, 0.3, 9], car0: [0.95, 0.74, 2.15, 650], car1: [1, 0.75, 2.4, 850], car2: [0.9, 0.74, 1.9, 550], rock0: [0.55, 0.55, 0.55, 200], rock1: [0.85, 0.85, 0.85, 340], rock2: [1.2, 1.2, 1.2, 560] };
 const isRock = (o) => o.kind.startsWith('rock');
-// what Inspector Plum asks when he looks into the RV. The first answer is the good one, they are shuffled
-const ASKS = [['What is that smell?', 'Soup. Old family recipe.', 'Science!', 'Which smell? THAT smell?'], ['Where are you going?', 'To my aunt, for bingo.', 'Away from you.', 'We deliver… things.'], ['Why is everything blue in here?', 'I just love blue.', 'Ask Mama Okra.', 'It was an accident.'], ['What is behind that bookshelf?', 'Books. Very boring books.', 'Nothing illegal!', 'Please do not touch it.'], ['Why are you so nervous?', 'I drank six coffees.', 'I am NOT NERVOUS!', 'Because of the bags.'], ['Do you live in this thing?', 'Yes. The view is great.', 'No, we only work here.', 'Who is asking?']];
 const isCar = (o) => o.kind.startsWith('car');
 export const MASS = 3200;
 
@@ -66,12 +64,12 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   // ---------- the state everybody sees ----------
   const plot = chapter(trip), recipe = [...FOOD].sort(() => Math.random() - 0.5);
   const s = {
-    seed, route: 0, way: 0, ask: null, hid: 0, camp: null, slide: 0, sold: [], biome: land.id, t: 0, left: TIME, solo: people.length === 1, goal: goalOf(trip, people.length), trip, rush: null, chase: null, fuse: 0, driveCash: 0, chapter: plot.name, pure: plot.pure, recipe, stock: { sugar: plot.stock, syrup: plot.stock, dye: plot.stock }, panel: 0, fumes: 0, heat: plot.heat, raid: null, call: null,
+    seed, route: 0, way: 0, hid: 0, camp: null, slide: 0, sold: [], biome: land.id, t: 0, left: TIME, solo: people.length === 1, goal: goalOf(trip, people.length), trip, rush: null, chase: null, fuse: 0, driveCash: 0, chapter: plot.name, pure: plot.pure, recipe, stock: { sugar: plot.stock, syrup: plot.stock, dye: plot.stock }, panel: 0, fumes: 0, heat: plot.heat, raid: null, call: null, cops: [], bust: null, fork: null, want: null, killed: 0,
     deal: { step: 'come', at: null, offer: 0, pushed: 0, t: 0, note: '' }, crates: land.stops.flatMap((o) => LOAD.map((c) => o.out(...c))), rope: null, jobs: {}, scanT: 8, wild: false, msg: '', msgT: 0, driver: people.length === 1 ? MATE : -1, swapIn: SWAP, over: null, events: [],
     pot: { has: [], temp: 20, heat: 0, cook: 0, done: 0, fire: 0, q: 1, psi: 0, stir: 0, stirs: 0 }, cool: [null, null], table: null, rack: [], doors: { back: 0, side: 0 }, radio: 1, vent: 0, smoke: 0, trouble: null, bonus: 0, fuel: 0.62, can: 1, hose: null, stop: null, own: own.filter((k) => k === 'disco' || k === 'bobble'), land,
     items: [], props: [], rv, progress: 0,
   };
-  const players = people.map((p, i) => ({ id: p.id, name: p.name, look: p.look || {}, money: clamp(Number(p.money ?? 150) || 0, 0, 1e7), bank: clamp(Number(p.bank) || 0, 0, 1e9), start: clamp(Number(p.money ?? 150) || 0, 0, 1e7), fast: 0, f: 1, p: [i * 0.5 - 0.6, 0, 2.2 + (i % 2) * 0.8], v: [0, 0, 0], yaw: 0, pitch: 0, move: 0, air: 0, hold: null, inp: { ix: 0, iz: 0 }, drove: 0, on: '', knock: { n: 0, v: [0, 0, 0] }, stun: 0, act: 0, mask: 0, sit: -1, dizzy: 0, busy: 0, gest: '', gestT: 0, up: 0, stats: { bonk: 0, boxes: 0, fixes: 0, fell: 0, smash: 0 } }));
+  const players = people.map((p, i) => ({ id: p.id, name: p.name, look: p.look || {}, money: clamp(Number(p.money ?? 150) || 0, 0, 1e7), bank: clamp(Number(p.bank) || 0, 0, 1e9), start: clamp(Number(p.money ?? 150) || 0, 0, 1e7), fast: 0, f: 1, p: [i * 0.5 - 0.6, 0, 2.2 + (i % 2) * 0.8], v: [0, 0, 0], yaw: 0, pitch: 0, move: 0, air: 0, hold: null, inp: { ix: 0, iz: 0 }, drove: 0, on: '', knock: { n: 0, v: [0, 0, 0] }, stun: 0, act: 0, mask: 0, sit: -1, dizzy: 0, busy: 0, hp: 100, hurt: 0, gest: '', gestT: 0, up: 0, stats: { bonk: 0, boxes: 0, fixes: 0, fell: 0, smash: 0 } }));
   s.players = players;
   // the cousin: a real cook with hands, only not a person
   const mate = s.solo ? { ...players[0], id: MATE, name: 'Cousin Ray', look: { suit: 6, skin: 0, hat: 1, face: 1 }, p: [...SEAT], inp: { ix: 0, iz: 0 }, hold: null, stats: { bonk: 0, boxes: 0, fixes: 0, fell: 0, smash: 0 }, wait: 1 } : null;
@@ -148,7 +146,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
 
   // ---------- the wheel changes hands ----------
   // it only happens at a good moment: nobody outside, nothing on fire
-  const busyNow = () => !!(s.ask || s.camp || s.slide === 1 || (s.solo && rv.s > FORK - 260 && rv.s < FORK + 50) || s.trouble || s.vent || s.pot.fire || s.raid || s.chase || s.fuse || s.stop || s.hose || s.deal.step !== 'come') || players.some((p) => p.busy || !p.f || !inside(...p.p.map((v, i) => (i === 1 ? v + 0.1 : v))) || p.stun > 0);
+  const busyNow = () => !!(s.fork || s.bust || s.cops.length || s.camp || s.slide === 1 || (s.solo && rv.s > FORK - 260 && rv.s < FORK + 50) || s.trouble || s.vent || s.pot.fire || s.raid || s.chase || s.fuse || s.stop || s.hose || s.deal.step !== 'come') || players.some((p) => p.busy || !p.f || !inside(...p.p.map((v, i) => (i === 1 ? v + 0.1 : v))) || p.stun > 0);
   const seatOf = (p, on) => { p.sit = -1; p.f = 1; p.p = on ? [...SEAT] : [0, 0, -3.1]; p.tele = (p.tele || 0) + 1; };
   const hand = (from, to) => { if (s.hose?.by === from.id) s.hose = null; if (s.rope?.by === from.id) s.rope = null; const it = held(from); if (!it) return; from.hold = null; it.by = to.id; to.hold = it.id; };
   function trade(toYou) { // you and your cousin change places, and whatever was carried stays in the kitchen
@@ -167,6 +165,17 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     say(`${next.name.toUpperCase()} IS DRIVING NOW!`); sound('horn');
   }
 
+  // by hand: one player gives the wheel to another, or two players change jobs. The automatic swap goes on, its clock starts again
+  function giveWheel(next) {
+    const old = players.find((p) => p.id === s.driver); if (!next || next === old || next.stun > 0) return; if (old) seatOf(old, false); release(next); if (next.mask) next.mask = 0; s.want = null;
+    s.driver = next.id; seatOf(next, true); s.swapIn = SWAP2; s.helpT = s.t + 1.6; jobs(); say(`${next.name.toUpperCase()} TAKES THE WHEEL`, 2.5); sound('horn');
+  }
+  s.trade = (pid, other) => {
+    const p = players.find((q) => q.id === pid), o = players.find((q) => q.id === other); if (!p || p.stun > 0 || s.over) return;
+    if (s.solo) { if (p.f && !s.raid && !s.bust && s.deal.step === 'come' && (p.id === s.driver || inside(p.p[0], p.p[1] + 0.1, p.p[2]))) { s.fork = null; trade(s.driver === MATE); } return; }
+    if (!o || o === p) return; if (pid === s.driver) { if (o.f) giveWheel(o); return; } if (other === s.driver) { s.want = { id: pid, t: 14 }; bubble(p, 'Can I drive?', 3); sound('pop', worldOf(p)); return; }
+    [s.jobs[pid], s.jobs[other]] = [s.jobs[other], s.jobs[pid]]; s.jobs = { ...s.jobs }; say(`${p.name} and ${o.name} swapped jobs`, 2.2); sound('clap', worldOf(p));
+  };
   // everybody has a job, and it changes with the wheel. Nobody is forced: it only decides what you are told to do
   function jobs() {
     s.jobs = {}; if (s.solo) return; const crew = players.filter((p) => p.id !== s.driver), n = crew.length, sets = n > 2 ? [['cook'], ['pack'], ['guard']] : n === 2 ? [['cook'], ['pack', 'guard']] : [['cook', 'pack', 'guard']];
@@ -213,7 +222,8 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
       else sound('smash', w);
     } else if (id === 'rack') { if (!s.panel) sound('door', w); s.panel = 1; panelT = 4.5; if (it) pack(it, p); else { s.deal.step = 'hand'; s.sold.push(...s.rack.splice(0)); take(p, make('duffel')); say(`${s.sold.length} BAGS IN THE DUFFEL. Bring it to Mama Okra`, 3); } }
     else if (TOOLS.includes(id)) { goHome(it); sound('click', w); }
-    else if (id === 'seat') { if (mate) trade(s.driver !== p.id); else if (s.driver === p.id) { s.driver = -1; seatOf(p, false); } else { release(p); s.driver = p.id; seatOf(p, true); jobs(); } }
+    else if (id === 'seat') { if (mate) trade(s.driver !== p.id); else if (s.driver === p.id) { const q = s.want && who(s.want.id); if (q && q.f && q.stun <= 0) return giveWheel(q); s.driver = -1; seatOf(p, false); jobs(); if (s.swapIn > 20) s.swapIn = 20; say(`${p.name} LEFT THE WHEEL! Who drives?`, 3); sound('door', w); }
+      else if (s.driver >= 0) { s.want = { id: p.id, t: 14 }; bubble(p, 'Can I drive?', 3); sound('pop', w); } else { release(p); s.driver = p.id; seatOf(p, true); s.swapIn = SWAP2; jobs(); } }
     else if (id === 'back' || id === 'side') { s.doors[id] = 1 - s.doors[id]; doors[id].setEnabled(!s.doors[id]); sound('door', w); }
     else if (id === 'fuse') { sound('click', w); if (!--s.fuse) { p.stats.fixes++; earn(p, 50); say(`LIGHTS ON! +$50 for ${p.name}`, 2); sound('ding', w); } }
     else if (id === 'radio') { s.radio++; sound('click', w); }
@@ -231,18 +241,37 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     if (k === 'energy') p.fast = 60; else if (k === 'chicken') take(p, make('chicken')); else s.own.push(k);
     say(`${p.name}: ${g.name.toUpperCase()}! ${g.does[0].toUpperCase()}${g.does.slice(1)}`, 3);
   }
+  // ---------- guns ----------
+  const ray = (from, d, at, r) => { const to = sub(at, from), along = to[0] * d[0] + to[1] * d[1] + to[2] * d[2]; return along > 0.2 && Math.sqrt(Math.max(0, len(to) ** 2 - along * along)) < r + along * 0.022 ? along : 0; };
+  const copAt = (c) => (c.f ? fromRV(c.p) : c.p), chaser = () => { if (!s.chase || s.chase.out) return null; const z = rv.s - s.chase.gap, n = rv.n * 0.6, p = land.beside(z, n); return [p.x, land.ground(p.x, p.z) + 0.95, p.z]; };
+  const trace = (a, b) => s.events.push(['trace', ...a.map((v) => +v.toFixed(1)), ...b.map((v) => +v.toFixed(1))]);
+  s.shoot = (pid, dir) => {
+    const p = players.find((q) => q.id === pid), it = p && held(p), g = it && GUNS[it.kind]; if (!g || p.stun > 0 || s.over || p.id === s.driver) return;
+    it.ammo ??= g.mag; if (s.t < (it.next || 0)) return; if (it.ammo <= 0) { it.ammo = g.mag; it.next = s.t + g.load; sound('lever', worldOf(p)); return; }
+    it.ammo--; it.next = s.t + (it.ammo ? g.wait : g.load); p.act++; if (!it.ammo) it.ammo = g.mag;
+    const from = eye(p), d0 = dir && len(dir) > 0.5 ? times(dir, 1 / len(dir)) : dirOf(p), start = add(from, add(times(d0, 0.5), [0, -0.14, 0])); sound(it.kind === 'shotgun' ? 'boom' : 'shot', start); if (!s.hid) s.heat = Math.min(100, s.heat + 1.5);
+    if (s.raid?.look) openFire();
+    for (let i = 0; i < g.n; i++) {
+      const w = g.n > 1 ? 0.07 : 0.006, d = add(d0, [rand(-w, w), rand(-w, w), rand(-w, w)]); let far = g.far, hit = null;
+      for (const c of s.cops) if (!c.dead) { const k = ray(from, d, add(copAt(c), [0, 0.95, 0]), g.n > 1 ? 0.5 : 0.42); if (k && k < far) { far = k; hit = c; } }
+      const car = chaser(), k = car && (!p.f || s.doors.back || p.p[1] > 2) && ray(from, d, car, 1.25); if (k && k < far) { far = k; hit = 'car'; }
+      const end = add(from, times(d, hit ? far : 26)); trace(start, end);
+      if (hit === 'car') { const q = s.chase; q.hp -= g.dmg; q.angry = 1; sound('ting', end); if (q.hp <= 0) { const bags = q.who === 'dent'; sound('bang', car); sound('blast', car); s.chase = null; s.heat = Math.max(0, s.heat - 35); raidIn = 90; earn(p, 300); p.stats.fixes++; say(bags ? 'THE DENTISTS ARE DONE! +$300' : 'POLICE CAR DESTROYED! +$300', 3.5); } }
+      else if (hit) hurtCop(hit, g.dmg, p, end);
+    }
+  };
+  function hurtCop(c, n, p, at) {
+    c.hp -= n; c.flinch = 0.25; if (s.bust) s.bust.fight = 7; sound('thud', at || copAt(c)); if (c.hp > 0) return;
+    c.dead = 1; c.t = 0; s.killed++; if (p) { p.stats.fixes++; earn(p, 100); bubble(p, pick(['I liked him.', 'Do not look.', 'He started it!', 'No more questions.']), 3); } say(`${c.name.toUpperCase()} IS DOWN! +$100`, 3); sound('bonk', copAt(c));
+  }
   s.throw = (pid, power, dir) => { const p = players.find((q) => q.id === pid); if (!p || p.stun > 0 || s.over || p.id === s.driver) return; p.act++;
     if (p.hold !== null || s.hose?.by === p.id) return release(p, power ? clamp(power, 2, 11) : 0, dir);
     const e = eye(p), d = dir || dirOf(p);
     sound('swing', e);
+    for (const c of s.cops) if (!c.dead) { const k = ray(e, d, add(copAt(c), [0, 1, 0]), 0.5); if (k && k < 2.1) hurtCop(c, 26, p); } if (s.raid?.look && len(sub(fromRV(add(roundAt(LOOK - s.raid.look).p, [0, 1, 0])), e)) < 1.9) openFire();
     for (const o of players) if (o !== p) { const to = sub(add(worldOf(o), [0, 1, 0]), e), far = len(to); if (far < 2.1 && (to[0] * d[0] + to[1] * d[1] + to[2] * d[2]) / far > 0.6) { const push = add(times(d, 6), [0, 3, 0]); knock(o, o.f ? back(rv.q, push) : push, 1); } }
     for (const b of [...s.items.filter((i) => i.body), ...props.filter((o) => LOOSE[o.kind][3] && LOOSE[o.kind][3] < 100)]) { const to = sub(arr(b.body.translation()), e), far = len(to); if (far < 2 && (to[0] * d[0] + to[1] * d[1] + to[2] * d[2]) / far > 0.7) b.body.applyImpulse(V(times(add(d, [0, 0.4, 0]), b.body.mass() * 5)), true); }
   };
-  // the crew answers a question: 1, 2 or 3
-  s.answer = (pid, n) => { const a = s.ask, p = who(pid); if (!a || !p || !(n >= 0 && n < a.a.length) || a.got !== undefined) return; a.got = n; a.left = Math.min(a.left, 1.6); sound('click');
-    if (a.id === 'way') { s.way = n ? 1 : 0; say(n ? 'HIGHWAY IT IS! Hide everything, police drive there' : 'UP THE MOUNTAIN! Hold on to something', 3.5); bubble(mate, n ? 'Smooth road. Too smooth.' : 'I hate this mountain. Let us go!'); }
-    if (a.id === 'camp' && n) { s.camp = null; told.camped = true; say('Ray drives on', 2); }
-    if (a.id === 'plum') { bubble(p, a.a[n], 3.5); if (n === a.good) { s.heat = Math.max(0, s.heat - 15); earn(p, 50); s.raid.mood = 1; phone('plum', pick(['Hm. Sounds reasonable.', 'I also like that.', 'All right. Fair enough.'])); } else { s.heat = Math.min(100, s.heat + 12); earn(p, -50); s.raid.mood = -1; phone('plum', pick(['That is a strange answer. $50 for bad manners.', 'Do you think I am stupid? $50.', 'I write that down. And $50.'])); sound('fail'); } } };
   const EMOTES = [['wave', 'Hey!'], ['thumb', 'Nice!'], ['point', 'Look there!'], ['help', 'HELP!']];
   s.emote = (pid, k) => { const p = who(pid), e = EMOTES[k]; if (!p || !e || p.stun > 0) return; gesture(p, e[0], 1.8); bubble(p, e[1], 2.2); sound('pop', worldOf(p)); if (mate && s.driver !== MATE && k < 2) { gesture(mate, e[0], 1.4); } };
   s.rescue = (pid) => { if (pid === s.driver && !s.trouble && Math.abs(rv.speed) < 2 && s.t > (told.rescue || 0)) { told.rescue = s.t + 8; upright('Back on the road!'); } };
@@ -271,7 +300,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     let steer = 0, gas = 0, brake = 0, auto = !d;
     if (d) { steer = clamp(d.inp.ix, -1, 1); gas = clamp(-d.inp.iz, 0, 1); brake = clamp(d.inp.iz, 0, 1); rv.hand = d.inp.hand ? 1 : 0; if (!d.inp.ix && !d.inp.iz && !rv.hand && s.t < (s.helpT || 0) && rv.lever === 'D') { [steer, gas, brake] = autopilot(speed); gas = Math.max(0, gas); } } // a soft hand-over in the middle of a bend
     else if (s.solo) { [steer, gas, brake] = autopilot(speed); rv.hand = 0; const want = gas < 0 ? 'R' : 'D'; if (rv.lever !== want) { if (v > 1.2) { gas = 0; brake = 1; } else { rv.lever = want; rv.gear = 1; } } gas = Math.abs(gas); }
-    else { rv.hand = 0; brake = 0.5; }
+    else { rv.hand = 0; brake = v > 0.5 ? 0.75 : 1; } // nobody at the wheel: it rolls out and stops
     const stuck = t?.kind === 'mud'; if (stuck) { t.gas = gas > 0.15 || (auto && s.solo && t.step === 1); t.spin = gas > 0.15 && t.step === 0 ? 1 : 0; gas = brake = 0; rv.hand = 0; }
     if (d && rv.s > land.length - 5 && speed > 0.4 && rv.lever !== 'R' && s.deal.step === 'come') { gas = 0; brake = 1; } // never past the buyer
     const flat = t?.kind === 'tire', dead = !!t && (t.kind === 'engine' || t.kind === 'fuel'), lot = land.onYard(rv.p[0], rv.p[2]), trail = land.dirt(rv.s) && Math.abs(rv.n) < 9, off = !trail && Math.abs(rv.n) > ROAD + 0.8 && !lot, chains = s.own.includes('chains'), slick = !trail && land.patches.find((o) => Math.abs(rv.s - o.s) < o.long && Math.abs(rv.n - o.n) < o.wide + 1.2), hold = { ice: 0.4, oil: 0.42, puddle: 0.6, sand: 0.8 }[biome.patch];
@@ -328,12 +357,14 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     for (const c of cars) if (near1(c) && c.v >= 1 && c.s > here.s && c.s - here.s < 24 && Math.abs(c.n - rv.n) < 2.6 && !(c.dir > 0 && s.t < c.aside && Math.abs(c.n) > 4.6)) { if (c.dir > 0 && c.s - here.s < 18 && s.t > c.aside + 4) { c.aside = s.t + 6; sound('horn', rv.p); } if (c.dir > 0 && s.t < c.aside) n = -0.6; want = Math.min(want, c.dir > 0 ? Math.max(0, c.v + (c.s - here.s - 11) * 0.5) : 6); }
     if (Math.abs(n) < 1) for (const c of cars) if (near1(c) && c.dir < 0 && c.s > here.s && c.s - here.s < 60) n = 2.2; // not into the other lane now
     { const gap = land.length - 6 - here.s; if (gap < 60) { want = Math.min(want, 1.4 + Math.max(0, gap) * 0.24); if (gap < 0.8 && s.driver === MATE) { stuckT = 0; return [steer * 0.3, 0, 1]; } } }
+    if (s.bust && !s.chase && s.driver === MATE) { stuckT = 0; return [steer * 0.3, 0, 1]; }
+    if (s.fork) { stuckT = 0; const gap = FORK - 62 - here.s; want = Math.min(want, Math.max(0, gap * 0.3)); return [steer, gap > 1 && speed < want ? 0.6 : 0, gap <= 1 || speed > want + 0.5 ? 1 : 0]; }
     if (s.raid && s.driver === MATE) { stuckT = 0; return [steer, speed > 5 ? 0 : rv.n < 2 ? 0.3 : 0, speed > 5 || rv.n > 2.4 || s.raid.look ? 0.7 : 0]; }
     // the hideout: your cousin parks under the net while there is something to cook
     if (people[0].name && s.driver === MATE && !t && !s.chase && !land.route && !told.camped && s.rack.length < s.goal && !(s.fuel < 0.12)) {
       const gap = land.hide.s - here.s; if (gap < 60 && gap > -12) {
         const m = land.hide.side * (gap > 34 ? 1 : 10), a = land.beside(here.s + (gap > 34 ? 12 : 8), m), b = toRV([a.x, rv.p[1], a.z]); steer = clamp(Math.atan2(b[0], -b[2]) * 2.2, -1, 1);
-        if (gap < 1 || s.camp) { stuckT = 0; if (!s.camp) { s.camp = { t: 0 }; s.ask = { id: 'camp', q: 'THE HIDEOUT. Nobody finds us here', a: ['Cook here in peace', 'Drive on'], left: 14, all: 14 }; bubble(mate, 'Cook. I watch the trees.', 4); sound('horn', rv.p); } return [steer * 0.3, 0, 1]; }
+        if (gap < 1 || s.camp) { stuckT = 0; if (!s.camp) { s.camp = { t: 0 }; say('THE HIDEOUT. Nobody finds us here. Cook in peace, or take the wheel', 5); bubble(mate, 'Cook. I watch the trees.', 4); sound('horn', rv.p); } return [steer * 0.3, 0, 1]; }
         want = Math.min(want, gap > 34 ? 6 + (gap - 34) * 0.2 : Math.max(1.6, gap * 0.35)); return [steer, speed < want ? 0.7 : 0, speed > want + 0.6 ? 0.7 : 0];
       }
     }
@@ -471,42 +502,97 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   }
   // ---------- the police, the rivals and the phone ----------
   const smells = () => s.pot.has.length === 3 && !s.pot.done && s.pot.temp > 90;
-  s.checks = () => [['Stove off', !s.pot.heat && !s.pot.fire], ['Bookshelf closed', !s.panel], ['Gas masks off', everyone().every((p) => !p.mask)], ...(players.some((p) => p.id !== s.driver) ? [['Crew sits down', players.every((p) => p.id === s.driver || p.sit >= 0)]] : []), ['RV stands still', Math.abs(rv.speed) < 1]];
-  const boss = (n, who) => { s.chase = { who, speed: land.dirt(rv.s) ? 6 : 11, safe: 0, need: who === 'dent' ? 22 : 16, left: 48 }; };
+  s.checks = () => [['Stove off', !s.pot.heat && !s.pot.fire], ['Bookshelf closed', !s.panel], ['Gas masks off', everyone().every((p) => !p.mask)], ['Guns on the wall', s.items.every((i) => !GUNS[i.kind] || i.home)], ...(players.some((p) => p.id !== s.driver) ? [['Crew sits down', players.every((p) => p.id === s.driver || p.sit >= 0)]] : []), ['RV stands still', Math.abs(rv.speed) < 1]];
+  const boss = (n, who) => { s.chase = { who, gap: 62, hp: who === 'swat' ? 300 : 190, angry: who !== 'plum' ? 1 : 0, cool: 3, slow: 0, out: 0, speed: land.dirt(rv.s) ? 6 : 11, safe: 0, need: who === 'dent' ? 22 : 16, left: 48 }; };
+  // three inspectors, one after the other. What they must never see is a working lab
+  const INSPECTOR = ['plum', 'prune', 'quince'], cop = () => INSPECTOR[Math.min(2, fallen)]; let fallen = 0;
+  const LAB = { 'Stove off': 'That pot is GLOWING!', 'Bookshelf closed': 'Bags of Blue! Behind the books!', 'Gas masks off': 'Gas masks? This is a LAB!', 'Guns on the wall': 'GUN! Drop it!' };
+  const officer = (who, f, p) => ({ id: nextId++, who, name: PEOPLE[who][0], f, p, yaw: 0, hp: who === 'swat' ? 130 : 180, cool: 1.5, flinch: 0, dead: 0, t: 0, move: 0, shots: 0 });
+  function bust(why) { // the inspector found the lab: his gun comes out
+    const q = s.raid, c = officer(cop(), 1, roundAt(LOOK - q.look).p); c.p = [clamp(c.p[0], -0.4, 1.2), 0, clamp(c.p[2], -3, 1)]; s.raid = null; s.cops.push(c); s.bust = { left: 11, fight: 0, why, who: c.who };
+    phone(c.who, LAB[why] || 'Hands up!'); say('HE FOUND THE LAB! Hands up, or fight', 4); sound('alarm', fromRV(c.p)); sound('siren');
+  }
+  function openFire() { bust('fight'); s.bust.fight = 7; }
+  // arrested: they take what they find, and let you go on bail. Gangs simply rob you
+  function busted(who) {
+    const gang = who === 'dent', lost = gang ? Math.min(2, s.rack.length) : Math.ceil(s.rack.length / 2); for (let i = 0; i < lost; i++) s.rack.pop(); s.bonus -= gang ? 150 : 300; if (!gang) { Object.assign(s.pot, { has: [], cook: 0, done: 0, heat: 0, temp: 40, q: 1, psi: 0, stir: 0, stirs: 0, fire: 0 }); s.table = null; }
+    s.cops = s.cops.filter((c) => c.dead); s.bust = s.chase = null; s.backup = 0; raidIn = 110; s.heat = 25; for (const p of players) { if (!p.stun) gesture(p, 'up', 3); p.hp = 100; } shutSide();
+    say(gang ? `ROBBED! -$150${lost ? ` and ${lost} bags` : ''}` : `BUSTED! Bail costs $300${lost ? `, ${lost} bag${lost > 1 ? 's' : ''} gone` : ''}, and the pot is empty`, 5); s.jail = (s.jail || 0) + 1; sound('fail');
+  }
+  const shutSide = () => { s.doors.side = 0; doors.side.setEnabled(true); sound('door', fromRV(SPOT.side)); };
+  function hurt(p, n) {
+    if (p.stun > 0 || p.id === MATE) return; p.hp -= n; p.hurt = 5; sound('thud', add(worldOf(p), [0, 1, 0])); if (p.hp > 0) return;
+    p.hp = 100; if (p.id === s.driver) return; release(p, 1); stand(p); p.safe = 0; p.stun = 6; p.stats.bonk++; p.knock = { n: p.knock.n + 1, v: [0, 1, 0], t: 6 }; say(`${p.name.toUpperCase()} IS DOWN!${s.solo ? '' : ' Help them up (E)'}`, 3); sound('bonk', worldOf(p));
+  }
+  function shootout() {
+    for (const p of players) { p.hurt = Math.max(0, p.hurt - DT); if (!p.hurt) p.hp = Math.min(100, p.hp + DT * 14); }
+    if (s.backup > 0 && !s.trouble && !s.stop && !s.hose && !s.raid && !s.chase && s.deal.step === 'come' && (s.backup -= DT) <= 0) { s.backup = 0; boss(1, 'swat'); phone('swat', 'Officer down! Stop that RV!'); say('BACKUP! Armed police behind you. Drive, or shoot their car', 5); sound('siren'); }
+    const alive = s.cops.filter((c) => !c.dead), side = fromRV([3.2, 0, -3]);
+    for (const c of [...s.cops]) {
+      c.t += DT; c.move = 0; c.flinch = Math.max(0, c.flinch - DT); if (c.dead) { if (c.t > 9) s.cops.splice(s.cops.indexOf(c), 1); continue; }
+      const here = copAt(c), up = players.filter((p) => p.stun <= 0), crew = up.filter((p) => p.id !== s.driver), aim = (crew.length ? crew : up).sort((a, b) => (GUNS[held(b)?.kind] ? 1 : 0) - (GUNS[held(a)?.kind] ? 1 : 0) || len(sub(worldOf(a), here)) - len(sub(worldOf(b), here)))[0];
+      if (!c.f) { // on foot, along the RV to the side door
+        const i = alive.indexOf(c), goal = add(side, times(turn(rv.q, [0, 0, 1]), i * 1.5)), d = sub(goal, c.p), far = Math.hypot(d[0], d[2]); if (far > 0.5) { c.p = [c.p[0] + (d[0] / far) * 3.1 * DT, 0, c.p[2] + (d[2] / far) * 3.1 * DT]; c.move = 3.1; } c.p[1] = land.ground(c.p[0], c.p[2]); c.near = far < 2;
+      } else { // he keeps his distance inside the RV
+        c.near = true; for (const p of players) if (p.f && p.stun <= 0 && inside(p.p[0], p.p[1] + 0.1, p.p[2])) { const z = c.p[2] - p.p[2], far = Math.hypot(c.p[0] - p.p[0], z); if (far < 1.5) { const s1 = z > 0.05 || (Math.abs(z) <= 0.05 && p.p[2] < 0) ? 1 : -1; c.p = [clamp(c.p[0] + (0.05 - c.p[0]) * DT * 3, -0.5, 0.5), 0, clamp(c.p[2] + s1 * 1.7 * DT, -3.1, 3.6)]; c.move = 1.7; } }
+      }
+      const look = c.move && !c.f ? sub(side, c.p) : aim ? (c.f && aim.f ? sub(aim.p, c.p) : sub(worldOf(aim), here)) : [0, 0, -1], lk = c.f && aim && !aim.f ? back(rv.q, look) : look, want = Math.atan2(-lk[0], -lk[2]); c.yaw += Math.atan2(Math.sin(want - c.yaw), Math.cos(want - c.yaw)) * Math.min(1, DT * 7);
+      const armed = aim && GUNS[held(aim)?.kind]; if (armed && s.bust) s.bust.fight = Math.max(s.bust.fight, 2);
+      if (s.bust?.fight > 0 && aim && (c.cool -= DT) <= 0) {
+        c.cool = rand(0.9, 1.5); c.shots++; const at = add(worldOf(aim), [0, 1, 0]), gun = add(here, [0, 1.25, 0]), far = len(sub(at, gun)), luck = 0.5 * (aim.move > 1.2 ? 0.55 : 1) * (c.f === aim.f ? 1 : 0.5) * clamp(1.4 - far / 22, 0.3, 1) * (c.flinch ? 0.4 : 1), ok = Math.random() < luck;
+        sound('shot', gun); trace(gun, ok ? at : add(at, [rand(-1, 1), rand(-0.3, 0.9), rand(-1, 1)])); if (ok) hurt(aim, c.who === 'dent' ? 18 : 24);
+      }
+    }
+    if (!s.bust) return; const b = s.bust; b.fight = Math.max(0, b.fight - DT);
+    if (!alive.length) { const gang = b.who === 'dent'; s.bust = null; if (s.chase?.out) s.chase = null; shutSide(); raidIn = 100; if (gang) { s.heat = Math.max(0, s.heat - 10); say('THE DENTISTS ARE DONE FOR!', 3); } else { if (INSPECTOR.includes(b.who)) { fallen++; s.backup = 12; } s.heat = b.who === 'swat' ? 40 : 90; say(b.who === 'swat' ? 'ALL CLEAR. Drive!' : 'GO! MORE POLICE WILL COME', 4); } return; }
+    if (players.length && players.every((p) => p.stun > 0 || (players.length > 1 && p.id === s.driver))) return busted(b.who);
+    if (!b.fight && alive.some((c) => c.near) && (b.left -= DT) <= 0) busted(b.who);
+  }
+  // the car behind you: it comes close, its crew shoots when the fight is on, and they get out when you stop
+  function pursuit() {
+    const q = s.chase, v = Math.abs(rv.speed);
+    if (q.out) { if (Math.hypot(rv.p[0] - q.at[0], rv.p[2] - q.at[2]) > 22) { s.cops = s.cops.filter((c) => c.dead); s.bust = null; q.gap = 30; q.out = 0; q.slow = 0; say('THEY ARE BACK IN THE CAR! DRIVE!', 3); } return; }
+    q.gap += ((q.safe / q.need > 0.6 ? 10.5 + (q.safe / q.need - 0.6) * 60 : 10.5 + Math.sin(s.t * 1.3) * 1.2) - q.gap) * Math.min(1, DT * 0.9);
+    if (q.angry && q.gap < 24 && (q.cool -= DT) <= 0) { q.cool = rand(1.3, 2.3); const from = add(chaser(), [0, 0.4, 0]), l = players.filter((p) => p.id !== s.driver && p.stun <= 0 && (!p.f || (s.doors.back && p.p[2] > 0.5) || p.p[1] > 2)), p = Math.random() < 0.32 && pick(l); sound('shot', from); trace(from, p ? add(worldOf(p), [0, 1, 0]) : fromRV([rand(-1.6, 1.6), rand(0.4, 2.4), 5.1])); if (p) hurt(p, 17); else sound('ting', fromRV([0, 1, 5])); }
+    q.slow = v < 2 && q.gap < 15 ? q.slow + DT : 0;
+    if (q.slow > 2.5) { q.out = 1; q.at = [...rv.p]; const n = q.who === 'plum' ? 1 : 2; for (let i = 0; i < n; i++) { const p = fromRV([3.3, 0, 8 + i * 1.6]); p[1] = land.ground(p[0], p[2]); s.cops.push(officer(q.who === 'plum' ? cop() : q.who, 0, p)); } s.bust = { left: 11, fight: q.angry ? 5 : 0, why: 'stopped', who: q.who === 'plum' ? cop() : q.who }; say(q.who === 'dent' ? 'THE DENTISTS GET OUT! Fight or drive away' : 'POLICE OUTSIDE! Hands up, fight, or drive away', 4.5); sound('door', rv.p); }
+  }
   function onTheRoad() {
+    shootout(); if (s.chase) pursuit();
     if (s.call && (s.call.t -= DT) <= 0) s.call = { n: s.call.n, t: 0 };
     const c = plot.calls.findIndex((q, i) => !told[`c${i}`] && rv.s >= q[0] - 15); if (c >= 0 && !(s.call?.t > 1)) { told[`c${c}`] = true; phone(plot.calls[c][1], plot.calls[c][2]); }
-    if (rv.s > FORK - 118 && rv.s < FORK && !s.stop && !told.fork) { told.fork = true; const side = land.forkDir > 0 ? 'RIGHT' : 'LEFT', other = land.forkDir > 0 ? 'LEFT' : 'RIGHT'; if (s.solo && s.driver === MATE) s.ask = { id: 'way', q: 'THE ROAD SPLITS! Which way?', a: ['Mountain trail: bridge, falling rocks, no police', 'Highway: smooth, but police'], left: 11, all: 11 }; else say(`THE ROAD SPLITS! ${side}: mountain, no police. ${other}: highway`, 6); sound('ding'); }
+    if (rv.s > FORK - 118 && rv.s < FORK && !s.stop && !told.fork) { told.fork = true; const side = land.forkDir > 0 ? 'RIGHT' : 'LEFT', other = land.forkDir > 0 ? 'LEFT' : 'RIGHT'; if (s.solo && s.driver === MATE) { s.fork = { t: 0 }; bubble(mate, 'You pick the road. Take the wheel!', 6); say('THE ROAD SPLITS! Ray stops. Take the wheel and choose', 6); } else say(`THE ROAD SPLITS! ${side}: mountain, no police. ${other}: highway`, 6); sound('ding'); }
     if (rv.s > FORK + 30 && rv.s < JOIN - 100 && !told.trail) { told.trail = true; say(land.route ? 'HIGHWAY. Fast, but Plum works here' : 'MOUNTAIN TRAIL. No police up here', 4); if (land.route) raidIn = Math.min(raidIn, 14); }
     if (!land.route && rv.s > land.river.s - 75 && rv.s < land.river.s && !told.bridge) { told.bridge = true; say('THE OLD BRIDGE! Slowly, and look at that waterfall', 4); bubble(who(MATE), 'Do not look down.', 3); }
-    if (s.ask && (s.ask.left -= DT) <= 0) s.ask = null;
+    if (s.fork && (s.driver !== MATE || (s.fork.t += DT) > 32)) { if (s.driver === MATE) { s.way = Math.random() < 0.5 ? 1 : 0; bubble(mate, 'Fine. I choose!', 3); } s.fork = null; }
+    if (s.want && ((s.want.t -= DT) <= 0 || s.want.id === s.driver || !who(s.want.id))) s.want = null;
     slideNow(); hideNow(); s.wild = land.dirt(rv.s); s.scanT = Math.max(0, s.scanT - DT);
     if (!land.route && !told.mud && !s.trouble && !s.camp && rv.s > land.mud.s && rv.s < land.mud.s + 20) { told.mud = true; s.trouble = { kind: 'mud', s: rv.s, i: -1, step: 0, work: 0, spin: 0, lift: 0 }; trouble0 = s.t; say('STUCK IN THE MUD! Use the winch at the front', 5); sound('splash', rv.p); bubble(mate, 'Of course. Mud.', 3); }
     // heat: smoke, open doors, speeding and crashes make people talk; time and lonely places let them forget
     const wild = land.dirt(rv.s), open = s.doors.back || s.doors.side;
     s.heat = clamp(s.heat + DT * ((smells() ? (wild ? 0.15 : 0.6) : 0) + (!wild && open && s.fumes > 0.2 ? 0.5 : 0) + (!wild && rv.speed > 19 ? 0.5 : 0) + (land.route && !wild && rv.s > FORK && rv.s < JOIN ? 0.25 : 0) - (s.hid ? 2.2 : wild ? 0.3 : 0.12)), 0, 100);
-    const quiet = !s.raid && !s.chase && !s.trouble && !s.stop && !s.hose && s.deal.step === 'come' && players.every((p) => p.f) && rv.s > 60;
+    const quiet = !s.raid && !s.chase && !s.bust && !s.cops.length && !s.backup && !s.fork && !s.trouble && !s.stop && !s.hose && s.deal.step === 'come' && players.every((p) => p.f) && rv.s > 60;
     if (quiet) raidIn -= DT;
-    if (quiet && !s.ask && !wild && !land.dirt(rv.s + 170) && !(rv.s > FORK - 260 && rv.s < FORK + 40) && rv.s > 300 && (raidIn < 0 && s.heat > 26 || !told.raid && rv.s > (trip === 1 ? 420 : 300)) && !STOPS.some((q) => q - rv.s > -40 && q - rv.s < 130)) {
-      raidIn = 85; told.raid = true; if (!donuts()) { if (s.heat > 80) { boss(1, 'plum'); phone('plum', 'I know that RV! Stop!'); say('POLICE BEHIND YOU! LOSE THEM!', 4); } else { s.raid = { left: 28, look: 0, bad: [] }; phone('plum', 'Good evening. A small check. Pull over, please.'); say('POLICE CHECK! Hide everything and pull over', 5); } sound('siren'); }
+    if (quiet && !wild && !land.dirt(rv.s + 170) && !(rv.s > FORK - 260 && rv.s < FORK + 40) && rv.s > 300 && (raidIn < 0 && s.heat > 26 || !told.raid && rv.s > (trip === 1 ? 420 : 300)) && !STOPS.some((q) => q - rv.s > -40 && q - rv.s < 130)) {
+      raidIn = 85; told.raid = true; if (!donuts()) { if (s.heat > 80) { boss(1, 'plum'); phone(cop(), 'I know that RV! Stop!'); say('POLICE BEHIND YOU! LOSE THEM!', 4); } else { s.raid = { left: 28, look: 0, bad: [] }; phone(cop(), fallen ? 'You knew my colleague. Pull over. Now.' : 'Good evening. A small check. Pull over, please.'); say('POLICE CHECK! Hide everything and pull over', 5); } sound('siren'); }
     }
     if (quiet && !s.hid && plot.rivals && !told.rivals && rv.s > JOIN + 280) { told.rivals = true; boss(1, 'dent'); phone('dent', 'We found you. This will hurt a little.'); say('THE DENTISTS ARE BEHIND YOU! KEEP MOVING!', 4); sound('horn'); }
     if (s.raid) {
       const q = s.raid, bad = s.checks().filter((x) => !x[1]).map((x) => x[0]);
-      if (!q.look) { q.left -= DT; if (!bad.length) q.ready = (q.ready || 0) + DT; else q.ready = 0; if (q.left <= 0 || q.ready > 2) { if (Math.abs(rv.speed) > 3) { s.raid = null; s.heat = Math.min(100, s.heat + 20); boss(1, 'plum'); phone('plum', 'Running away? Really? Fine!'); say('YOU DID NOT STOP! LOSE THEM!', 4); sound('siren'); } else { q.look = LOOK; q.left = 0; s.doors.side = 1; doors.side.setEnabled(false); sound('door', fromRV(SPOT.side)); say('PLUM COMES IN. ACT NATURAL…', 3); } } }
-      else { const age = LOOK - q.look; if (age > 1.5 && age < LOOK - 2) for (const x of bad) if (!q.bad.includes(x)) { q.bad.push(x); q.point = x; phone('plum', { 'Stove off': 'Why is the stove on? And why does it glow?', 'Bookshelf closed': 'What is THAT behind the bookshelf?', 'Gas masks off': 'A gas mask? In a kitchen?', 'Crew sits down': 'Why is nobody sitting down?', 'RV stands still': 'Stop moving this thing!' }[x] || 'What is THAT?'); sound('fail'); }
-      if (age > 3.4 && !q.asked) { q.asked = true; const k = pick(ASKS), a = k.slice(1).sort(() => Math.random() - 0.5); s.ask = { id: 'plum', q: `PLUM: "${k[0]}"`, a, good: a.indexOf(k[1]), left: 7.5, all: 7.5 }; }
+      if (!q.look) { q.left -= DT; if (!bad.length) q.ready = (q.ready || 0) + DT; else q.ready = 0; if (q.left <= 0 || q.ready > 2) { if (Math.abs(rv.speed) > 3) { s.raid = null; s.heat = Math.min(100, s.heat + 20); boss(1, 'plum'); phone(cop(), 'Running away? Really? Fine!'); say('YOU DID NOT STOP! LOSE THEM!', 4); sound('siren'); } else { q.look = LOOK; q.left = 0; s.doors.side = 1; doors.side.setEnabled(false); sound('door', fromRV(SPOT.side)); say(`${PEOPLE[cop()][0].toUpperCase()} COMES IN. ACT NATURAL…`, 3); } } }
+      else { const age = LOOK - q.look; const lab = age > 2.6 && age < LOOK - 2.4 && bad.find((x) => LAB[x]); if (lab) return bust(lab);
+      if (age > 1.5 && age < LOOK - 2) for (const x of bad) if (!LAB[x] && !q.bad.includes(x)) { q.bad.push(x); q.point = x; phone(cop(), { 'Crew sits down': 'Why is nobody sitting down?', 'RV stands still': 'Stop moving this thing!' }[x] || 'What is THAT?'); sound('fail'); }
       if ((q.look -= DT) <= 0) {
-        const n = q.bad.length; s.raid = null; if (s.ask?.id === 'plum') s.ask = null; s.doors.side = 0; doors.side.setEnabled(true); sound('door', fromRV(SPOT.side));
-        if (!n) { s.bonus += 150; s.heat = Math.max(0, s.heat - 45); say('CLEAN! +$150 for the good act', 3.5); phone('plum', 'Nice candles. Drive safely.'); sound('cash'); }
-        else { s.bonus -= 100 * n; const lost = q.bad.includes('Bookshelf closed') ? Math.min(2, s.rack.length) : 0; for (let i = 0; i < lost; i++) s.rack.pop(); s.heat = Math.max(20, s.heat - 15); say(`${q.bad[0].toUpperCase()}? NO! -$${100 * n}${lost ? `, ${lost} BAG${lost > 1 ? 'S' : ''} GONE` : ''}`, 4); phone('plum', 'What is THAT? You will pay for this.'); sound('fail'); }
+        const n = q.bad.length; s.raid = null; s.doors.side = 0; doors.side.setEnabled(true); sound('door', fromRV(SPOT.side));
+        if (!n) { s.bonus += 150; s.heat = Math.max(0, s.heat - 45); say('CLEAN! +$150 for the good act', 3.5); phone(cop(), 'Nice candles. Drive safely.'); sound('cash'); }
+        else { s.bonus -= 100 * n; s.heat = Math.max(20, s.heat - 15); say(`${q.bad[0].toUpperCase()}? NO! -$${100 * n}`, 4); phone(cop(), 'Order, please! That is a fine.'); sound('fail'); }
       } }
     }
     if (s.chase) {
-      const q = s.chase; q.left -= DT; q.speed = land.dirt(rv.s) ? 5.5 : 11 * Math.min(1, 0.4 + biome.grip * 0.65); if (rv.speed > q.speed) q.safe += DT;
-      if (s.trouble || s.deal.step !== 'come') s.chase = null;
-      else if (q.safe >= q.need) { s.chase = null; earn(atWheel(), 200); s.driveCash += 200; s.heat = Math.max(0, s.heat - 40); raidIn = 90; say('YOU LOST THEM! +$200', 3); sound('cash'); }
-      else if (q.left <= 0) { const lost = Math.min(q.who === 'dent' ? 2 : 1, s.rack.length); s.chase = null; raidIn = 90; for (let i = 0; i < lost; i++) s.rack.pop(); s.bonus -= 150; s.heat = Math.max(0, s.heat - 30); say(q.who === 'dent' ? `THEY CAUGHT YOU! -$150${lost ? ' and some bags' : ''}` : `BUSTED! -$150${lost ? ' and a bag' : ''}`, 3.5); sound('fail'); }
+      const q = s.chase; if (!q.out) q.left -= DT; q.speed = land.dirt(rv.s) ? 5.5 : 11 * Math.min(1, 0.4 + biome.grip * 0.65); if (rv.speed > q.speed) q.safe += DT;
+      if ((s.trouble && !q.out) || s.deal.step !== 'come') s.chase = null;
+      else if (q.safe >= q.need && !q.out) { s.chase = null; earn(atWheel(), 200); s.driveCash += 200; s.heat = Math.max(0, s.heat - 40); raidIn = 90; say('YOU LOST THEM! +$200', 3); sound('cash'); }
+      else if (q.left <= 0 && !q.out) busted(q.who);
     }
     if (s.rush && (s.rush.left -= DT) <= 0) { s.rush = null; say('Rush order missed', 2.5); sound('fail'); }
   }
@@ -546,6 +632,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   function mateWork() {
     if (!mate) return;
     mate.gestT = Math.max(0, mate.gestT - DT); if (s.driver === MATE) { mate.p = [...SEAT]; mate.yaw = mate.pitch = mate.move = 0; mate.on = ''; return; }
+    if (s.bust) { gesture(mate, 'up', 0.4); mate.on = ''; mate.move = 0; return; }
     const m = mate, hold = held(m)?.kind, P = s.pot; let id = '', fire = false; m.on = ''; m.move = 0; m.wait -= DT;
     const loose = !hold && s.items.find((i) => i.kind === 'box' && i.by === null && i.body && inside(...i.p));
     const next = s.recipe[P.has.length], food = FOOD.includes(hold);
@@ -568,7 +655,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   // ---------- surprises ----------
   const donuts = () => { const i = s.own.indexOf('donuts'); if (i < 0) return false; s.own.splice(i, 1); say('POLICE! ...they took the donuts and left', 3.5); sound('siren'); return true; };
   function surprises() {
-    if (s.stop || s.hose || s.raid || s.chase || s.deal.step !== 'come' || s.ask || s.slide === 1 || players.some((p) => !p.f)) eventIn = Math.max(eventIn, 14);
+    if (s.stop || s.hose || s.raid || s.chase || s.deal.step !== 'come' || s.bust || s.cops.length || s.slide === 1 || players.some((p) => !p.f)) eventIn = Math.max(eventIn, 14);
     if ((eventIn -= DT) < 0 && !s.trouble && rv.s < land.length - 120) {
       const cook = !s.solo || s.driver === MATE, list = ['rush', ...(cook ? ['vent', 'fuse'] : [])].filter((x) => x !== lastEvent && !(x === 'rush' && (s.rush || rv.s > land.length - 600)));
       const e = pick(list) || ''; lastEvent = e; eventIn = rand(42, 62);
@@ -630,6 +717,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
       it.fly = Math.max(0, (it.fly || 0) - DT);
       if (it.wp[1] < land.ground(it.wp[0], it.wp[2]) - 3 || (!on && len(sub(it.wp, rv.p)) > 70)) { if (it.kind === 'duffel') { s.deal.step = 'load'; s.rack.push(...s.sold.splice(0)); say('The duffel bag is back in the RV', 2.5); } TOOLS.includes(it.kind) ? goHome(it) : remove(it); continue; }
       // a flying thing hits heads
+      if (it.fly > 0) for (const c of s.cops) if (!c.dead) { const q = add(copAt(c), [0, 0.95, 0]); if (len(sub(v, c.f ? velAt(q) : [0, 0, 0])) > 4 && Math.abs(q[1] - it.wp[1]) < 1 && Math.hypot(q[0] - it.wp[0], q[2] - it.wp[2]) < 0.65) { hurtCop(c, 18 + SHAPE[it.kind][3] * 5, players.find((p) => p.id === it.from)); it.fly = 0; } }
       if (it.fly > 0) for (const p of players) if (p.id !== it.from && p.id !== s.driver && p.stun <= 0) { const c = add(worldOf(p), [0, 0.9, 0]), rel = sub(v, p.f ? velAt(c) : [0, 0, 0]); if (len(rel) > 5 && Math.abs(c[1] - it.wp[1]) < 1 && Math.hypot(c[0] - it.wp[0], c[2] - it.wp[2]) < 0.6) { const push = add(times(rel, 0.7), [0, 2.5, 0]); knock(p, p.f ? back(rv.q, push) : push, 1.1); it.fly = 0; } }
       if (FOOD.includes(it.kind) && Math.hypot(l[0] - 1.55, l[2] + 1.6) < 0.42 && l[1] > 0.8 && l[1] < 1.6 && cookIn(it)) continue; // thrown right into the pot
       if (it.kind === 'box' && s.panel && l[0] > 1.1 && l[2] > 1.1 && l[2] < 3.1 && l[1] > 0.4 && l[1] < 2 && it.fly > 0) pack(it, players.find((p) => p.id === it.from));
@@ -643,7 +731,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     }
   }
 
-  const strip = (p) => ({ money: Math.floor(p.money), bank: Math.floor(p.bank), fast: p.fast, id: p.id, name: p.name, look: p.look, f: p.f, p: p.p, yaw: p.yaw, pitch: p.pitch, move: p.move, air: p.air, stun: p.stun, act: p.act, on: p.on, hold: p.hold, knock: p.knock, tele: p.tele || 0, mask: p.mask, up: p.up || 0, say: p.say?.text || '', gest: p.gestT > 0 ? p.gest : '', sit: p.sit ?? -1, dizzy: p.dizzy || 0 });
+  const strip = (p) => ({ money: Math.floor(p.money), bank: Math.floor(p.bank), fast: p.fast, id: p.id, name: p.name, look: p.look, f: p.f, p: p.p, yaw: p.yaw, pitch: p.pitch, move: p.move, air: p.air, stun: p.stun, act: p.act, on: p.on, hold: p.hold, knock: p.knock, tele: p.tele || 0, mask: p.mask, up: p.up || 0, say: p.say?.text || '', gest: p.gestT > 0 ? p.gest : '', sit: p.sit ?? -1, dizzy: p.dizzy || 0, hp: Math.round(p.hp ?? 100) });
   const viewOf = (p) => p;
   const view = () => ({ ...s, props: props.filter((o) => o.body && !o.off && !isCar(o) && len(sub(o.p, rv.p)) < 45).map(outProp) });
   const outProp = (o) => ({ i: o.i, kind: o.kind, p: o.p, q: o.q});
@@ -688,11 +776,11 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   s.out = (k = 1, all = false) => {
     const pose = { p: lerp3(rvWas.p, rv.p, k), q: blendQ(rvWas.q, rv.q, k) }, local = (p, q) => [back(pose.q, sub(p, pose.p)), mul(inv(pose.q), q)];
     const items = s.items.map((it) => {
-      const o = { id: it.id, kind: it.kind, by: it.by, f: 1, p: it.p, q: it.q };
+      const o = { id: it.id, kind: it.kind, by: it.by, ammo: it.ammo, load: it.next > s.t + 0.9 ? 1 : 0, home: it.home, f: 1, p: it.p, q: it.q };
       if (it.body) { const p = lerp3(it.p0, it.wp, k), q = blendQ(it.q0, it.wq, k), [lp, lq] = local(p, q); if (inside(...lp) || upon(...lp)) { o.p = lp; o.q = lq; } else { o.f = 0; o.p = p; o.q = q; } it.f = o.f; it.p = o.p; }
       return o;
     });
-    return { type: 'state', t: s.t - DT * (1 - k), seed, biome: s.biome, left: s.left, solo: s.solo, goal: s.goal, msg: s.msgT > 0 ? s.msg : '', driver: s.driver, swapIn: s.swapIn, over: s.over, pot: s.pot, cool: s.cool, table: s.table, rack: s.rack, sold: s.sold, route: s.route, way: s.way, ask: s.ask && { ...s.ask, good: undefined }, hid: s.hid, camp: !!s.camp, slide: s.slide, doors: s.doors, radio: s.radio, vent: s.vent, smoke: s.smoke, trouble: s.trouble, rope: s.rope, jobs: s.jobs, scanT: s.scanT, wild: s.wild, chapter: s.chapter, pure: s.pure, recipe: s.recipe, stock: s.stock, panel: s.panel, fumes: s.fumes, heat: s.heat, raid: s.raid && { ...s.raid, checks: s.checks() }, call: s.call, deal: s.deal, crates: s.crates, hose: s.hose, fuel: s.fuel, can: s.can, own: s.own, stop: s.stop, bonus: s.bonus, trip: s.trip, rush: s.rush, chase: s.chase, fuse: s.fuse, progress: s.progress,
+    return { type: 'state', t: s.t - DT * (1 - k), seed, biome: s.biome, left: s.left, solo: s.solo, goal: s.goal, msg: s.msgT > 0 ? s.msg : '', driver: s.driver, swapIn: s.swapIn, over: s.over, pot: s.pot, cool: s.cool, table: s.table, rack: s.rack, sold: s.sold, route: s.route, way: s.way, cops: s.cops, bust: s.bust, fork: s.fork, want: s.want, killed: s.killed, hid: s.hid, camp: !!s.camp, slide: s.slide, doors: s.doors, radio: s.radio, vent: s.vent, smoke: s.smoke, trouble: s.trouble, rope: s.rope, jobs: s.jobs, scanT: s.scanT, wild: s.wild, chapter: s.chapter, pure: s.pure, recipe: s.recipe, stock: s.stock, panel: s.panel, fumes: s.fumes, heat: s.heat, insp: cop(), raid: s.raid && { ...s.raid, checks: s.checks() }, call: s.call, deal: s.deal, crates: s.crates, hose: s.hose, fuel: s.fuel, can: s.can, own: s.own, stop: s.stop, bonus: s.bonus, trip: s.trip, rush: s.rush, chase: s.chase, fuse: s.fuse, progress: s.progress,
       rv: { ...rv, ...pose }, items, players: everyone().map(strip), props: props.filter((o) => o.body && !o.off && (all || o.awake > 0)).map((o) => ({ i: o.i, kind: o.kind, p: lerp3(o.p0, o.p, k), q: blendQ(o.q0, o.q, k)})), gone: props.filter((o) => !o.body || o.off).map((o) => o.i) };
   };
   // what a player says about themselves
@@ -706,7 +794,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   };
   s.leave = (id) => { const i = players.findIndex((p) => p.id === id); if (i < 0) return; if (s.hose?.by === id) s.hose = null; if (s.rope?.by === id) s.rope = null; release(players[i]); world.removeRigidBody(players[i].body); players.splice(i, 1); if (s.driver === id) { s.driver = -1; swap(); } else jobs(); };
   s.free = () => { car.free?.(); world.free(); };
-  s.land = land; s.lib = { toRV, fromRV, worldOf, rvBody, props, upright, swap, make, knock, cars, mate };
+  s.land = land; s.lib = { bust: (x) => { s.raid ||= { left: 0, look: LOOK - 5, bad: [] }; bust(x || 'Stove off'); }, boss, toRV, fromRV, worldOf, rvBody, props, upright, swap, make, knock, cars, mate };
   if (!s.solo) swap(); else say(`${biome.name}. You cook first, then you drive!`, 5); s.swapIn = s.solo ? SWAP + 15 : SWAP2 + 10;
   return s;
 }

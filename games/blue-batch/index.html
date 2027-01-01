@@ -2,9 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Blue Batch: first-person co-op crime cooking</title>
 <meta name="description" content="Run a secret lab in an old RV with up to four friends. Mix, stir, watch the pressure, hide the bags from the police, climb the mountain trail and shake hands on the deal. Free in your browser.">
+<meta name="theme-color" content="#14100e"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Blue Batch">
+<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="alternate icon" href="img/icon-32.png" type="image/png"><link rel="apple-touch-icon" href="img/icon-apple.png"><link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/bungee.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -31,7 +34,7 @@
   <div id="todo"><span id="phase"></span><b id="goal"></b></div>
   <div id="maskChip" hidden></div>
   <div id="mark" hidden><i>▲</i><b id="markD"></b></div>
-  <div id="ask" hidden><h4 id="askQ"></h4><div id="askA"></div><i id="askB"></i></div>
+  <div id="hp" hidden><i></i></div><div id="hit"></div>
   <div id="talkers"></div>
   <div id="msg"></div>
   <div id="cross"></div><div id="ring" hidden></div>
@@ -44,24 +47,29 @@
   <div id="help" hidden></div>
   <div id="intro" hidden><span id="introN"></span><h2 id="introT"></h2><p id="introP"></p><b id="introG"></b></div>
   <div id="phone" hidden><header><b id="phT"></b><span id="phS"></span></header><div id="phG"></div><h4>CREW</h4><ul id="phC"></ul><h4>KEYS</h4><p id="phK"></p></div>
-  <div id="pad"><i></i></div><button id="bUse">USE</button><button id="bAct">THROW</button><button id="bJump">JUMP</button><button id="bPause" aria-label="Pause">II</button><button id="bPhone" aria-label="Phone">☰</button><button id="bCam" aria-label="Camera">📷</button><button id="vBtn2" aria-label="Voice chat" hidden>🎤</button>
+  <div id="pad"><i></i></div><div id="wheel"><i></i><span>◀</span><span>▶</span></div><button id="bGas">GAS</button><button id="bBrake">BRAKE</button><button id="bHorn">HORN</button><button id="bUse">USE</button><button id="bAct">THROW</button><button id="bJump">JUMP</button><button id="bPause" aria-label="Pause">II</button><button id="bPhone" aria-label="Phone">INFO</button><button id="bCam" aria-label="Camera">CAM</button><button id="vBtn2" aria-label="Voice chat" hidden>MIC</button>
 </div>
+<div id="load"><div class="logo"><img src="favicon.svg" alt="" width="64" height="64"><span><b>BLUE</b><b>BATCH</b></span></div><i><u></u></i><p>Warming up the RV</p></div>
 <div id="menu" hidden>
+  <aside>
+    <h1 class="logo"><img src="favicon.svg" alt="" width="64" height="64"><span><b>BLUE</b><b>BATCH</b></span></h1>
+    <nav id="tabs"><button data-t="play">Play</button><button data-t="story">Chapters</button><button data-t="look">Character</button><button data-t="garage">Crew RV</button><button data-t="me">Record</button><button data-t="set">Settings</button></nav>
+    <footer><button class="full">Full screen</button></footer>
+  </aside>
   <div id="board">
-    <h1>BLUE<span>BATCH</span></h1>
-    <nav id="tabs"><button data-t="story">Story</button><button data-t="look">Look</button><button data-t="garage">Crew RV</button><button data-t="me">Me</button></nav>
-    <section id="t-story"><ol id="chapters"></ol><div id="brief"></div></section>
-    <section id="t-look" hidden><input id="name" maxlength="10" placeholder="Your name" autocomplete="off"><div id="wardrobe"></div><button class="main alt" id="buyLook" hidden></button></section>
+    <section id="t-play"><div id="nowT"></div><div id="go"><button class="main" id="solo">Play solo</button><div class="with"><h3>With friends</h3><button class="main alt" id="host">Create a room</button><form id="joinForm"><input id="code" maxlength="5" placeholder="ROOM CODE" autocomplete="off" aria-label="Room code"><button class="main dim">Join</button></form></div></div><p id="note"></p></section>
+    <section id="t-story" hidden><ol id="chapters"></ol><div id="brief"></div><button class="main" id="playCh">Play this chapter</button></section>
+    <section id="t-look" hidden><label class="field">Name <input id="name" maxlength="10" placeholder="Your name" autocomplete="off"></label><div id="wardrobe"></div><button class="main alt" id="buyLook" hidden></button></section>
     <section id="t-garage" hidden><p class="why"><b id="starsT"></b>Parts cost stars, never your money. Every trip gives 1 to 3 stars. With friends, the RV gets the best part anybody in the room owns.</p><div class="garage"></div></section>
     <section id="t-me" hidden><div id="stats"></div></section>
-    <div id="go"><button class="main" id="solo">Play solo</button><button class="main alt" id="host">Create a room</button><form id="joinForm"><input id="code" maxlength="5" placeholder="CODE" autocomplete="off"><button class="main dim">Join</button></form></div>
-    <p id="note"></p>
+    <section id="t-set" hidden><div id="settings"><label>Mouse or finger speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="music" type="range" min="0" max="1" step="0.05"></label><label>Graphics <select id="gfx"><option value="auto">Automatic</option><option value="high">Best</option><option value="fast">Fast</option></select></label><label>Full screen <button class="full">Turn on</button></label></div><p class="tip" id="iosTip" hidden>On an iPhone: tap Share, then "Add to Home Screen". Opened from there, the game fills the whole screen.</p></section>
   </div>
   <div id="plate"><b id="plN"></b><span id="plR"></span><i><u id="plB"></u></i><div><em id="plM"></em><em id="plP"></em></div></div>
 </div>
 <div id="stage"></div>
+<div id="turnIt"><img src="favicon.svg" alt="" width="72" height="72"><b>Turn your phone</b><p>Blue Batch is played sideways.</p></div>
 <div id="lobby" class="panel" hidden><p>Tell your friends this code</p><h2 id="roomCode"></h2><ul id="players"></ul><p id="crewRV"></p><button class="main dim" id="vBtn">Voice chat: off (click to talk)</button><button class="main" id="start">Start the trip</button><p id="wait">Waiting for the owner to start…</p></div>
-<div id="pause" class="panel" hidden><h2>PAUSED</h2><label>Mouse speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="music" type="range" min="0" max="1" step="0.05"></label><label>Graphics <select id="gfx"><option value="auto">Automatic</option><option value="high">Best</option><option value="fast">Fast</option></select></label><button class="main" id="resume">Back to the game</button><button class="main dim" id="quit">Leave the trip</button></div>
+<div id="pause" class="panel" hidden><h2>PAUSED</h2><button class="main" id="resume">Back to the game</button><button class="main dim" id="quit">Leave the trip</button></div>
 <div id="end" class="panel" hidden><h2 id="endTitle"></h2><div id="stars"></div><div id="money"></div><p id="endText"></p><ul id="bill"></ul><h3 id="splitName"></h3><ul id="split"></ul><p id="account"></p><ul id="awards"></ul><p id="best"></p><button class="main" id="again">Next chapter</button><button class="main dim" id="toMenu">Menu</button><p id="endWait">Waiting for the owner…</p></div>
 <script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
 <script type="module" src="game.js"></script>

@@ -1,6 +1,6 @@
 // Local preview: node serve.js  →  http://localhost:8096 (also from a phone on the same Wi-Fi)
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const PORT = Number(process.env.PORT) || 8096;
 http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);

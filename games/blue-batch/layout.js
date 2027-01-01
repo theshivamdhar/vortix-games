@@ -26,12 +26,17 @@ export const SEATS = [
   { p: [1.42, 0.42, 3.78], yaw: Math.PI / 2, off: [0.6, 0, 3.78], name: 'Sit on the sofa' }, { p: [1.42, 0.42, 4.45], yaw: Math.PI / 2, off: [0.6, 0, 4.45], name: 'Sit on the sofa' },
   { p: [0.95, ROOF + 0.32, 2.35], yaw: 0, off: [0.95, ROOF, 1.3], name: 'Sit in the roof chair', roof: true },
 ];
-export const HOME = { wrench: [-1.8, 1.45, 1.85], ext: [-1.72, 1.05, 2.4], tire: [-1.31, 0.32, 4], water: [-1.68, 0.24, 1.75], gas: [-1.68, 0.24, 2.95] };
+export const HOME = { wrench: [-1.8, 1.45, 1.85], ext: [-1.72, 1.05, 2.4], tire: [-1.31, 0.32, 4], water: [-1.68, 0.24, 1.75], gas: [-1.68, 0.24, 2.95], shotgun: [-1.8, 1.86, 2.3], pistol: [-1.8, 1.6, 2.72], revolver: [-1.8, 1.6, 2.28] };
+// guns hang on the tool wall. dmg: what one bullet does (an inspector has 180), wait: seconds between shots, mag: shots before you load again
+export const GUNS = { pistol: { dmg: 34, n: 1, wait: 0.26, mag: 10, load: 1.3, far: 60 }, revolver: { dmg: 58, n: 1, wait: 0.5, mag: 6, load: 1.7, far: 75 }, shotgun: { dmg: 24, n: 5, wait: 0.8, mag: 5, load: 2.1, far: 24 } };
+// the way an officer walks through the RV: [second, x, y, z]
+const ROUND = [[0, 3.3, -1.25, -5], [0.9, 2.55, -0.8, -3], [1.6, 1.4, 0, -3], [2.3, 0.1, 0, -2.6], [4.6, 0.05, 0, 0.9], [8, 0.05, 0, 0.9], [9.4, 0.05, 0, -0.9], [10.8, 0.1, 0, -2.8], [11.6, 1.5, 0, -3], [12.3, 2.6, -0.8, -3], [13, 3.4, -1.25, -5]];
+export function roundAt(age) { let i = 0; while (i < ROUND.length - 2 && ROUND[i + 1][0] < age) i++; const a = ROUND[i], b = ROUND[i + 1], k = Math.max(0, Math.min(1, (age - a[0]) / (b[0] - a[0]))); return { p: [1, 2, 3].map((j) => a[j] + (b[j] - a[j]) * k), to: [b[1], 0, b[3]], go: Math.hypot(b[1] - a[1], b[3] - a[3]) / (b[0] - a[0]) }; }
 export const SPOT = { sugar: [-1.55, 1, -2.65], syrup: [-1.55, 1, -1.9], dye: [-1.55, 1, -1.15], pot: [1.55, 1.2, -1.6], knob: [1.2, 0.72, -1.02], cooler: [1.5, 1.05, 0.1], table: [-1.5, 1, 0.5], rack: [1.6, 1.1, 2.1], seat: [-1, 0.95, -4.1], back: [0, 1.2, 5.06], side: [1.97, 1.2, -3], radio: [0.1, 1.08, -5.3], vent: [0.5, 2.85, 0.6], wheel: [-2.02, -0.65, 3], hood: [0, 0.95, -6.6], cap: [-2.05, 0.35, 1.2], fuse: [1.86, 1.45, 3.22], valve: [1.8, 1.62, -0.92], panel: [1.28, 1.5, 1.0], mask: [-1.84, 1.55, -0.55], hook: [0, -0.15, -7.4], push: [0, 0.75, 5.3], scan: [1.05, 1.08, -5.2] };
 export const SUP = ['sup0', 'sup1', 'sup2'], EACH = 3; // crates of powder, solvent and catalyst, and how many batches are in one
 export const JOBS = { cook: ['COOK', 'mix, stir, open the valve'], pack: ['PACKER', 'smash, weigh, hide the bags'], guard: ['LOOKOUT', 'police radio, roof, repairs, fuel'], drive: ['DRIVER', 'keep it on the road'] };
 export const FOOD = ['sugar', 'syrup', 'dye'], TOOLS = Object.keys(HOME);
-export const NAMES = { sugar: 'Powder', syrup: 'Solvent', dye: 'Blue catalyst', tray: 'Hot tray', slab: 'Blue slab', box: 'Bag of Blue', sup0: 'Crate of powder', sup1: 'Crate of solvent', sup2: 'Crate of catalyst', rope: 'Winch rope', duffel: 'Duffel bag', wrench: 'Wrench', ext: 'Extinguisher', tire: 'Spare tyre', water: 'Water can', gas: 'Fuel can', flat: 'Flat tyre', nozzle: 'Fuel nozzle', chicken: 'Rubber chicken' };
+export const NAMES = { sugar: 'Powder', syrup: 'Solvent', dye: 'Blue catalyst', tray: 'Hot tray', slab: 'Blue slab', box: 'Bag of Blue', sup0: 'Crate of powder', sup1: 'Crate of solvent', sup2: 'Crate of catalyst', rope: 'Winch rope', duffel: 'Duffel bag', wrench: 'Wrench', ext: 'Extinguisher', tire: 'Spare tyre', water: 'Water can', gas: 'Fuel can', flat: 'Flat tyre', nozzle: 'Fuel nozzle', chicken: 'Rubber chicken', pistol: 'Pistol', revolver: 'Revolver', shotgun: 'Shotgun' };
 export const inside = (x, y, z) => x > -2.05 && x < 2.05 && y > -0.35 && y < TALL && z > -5.8 && z < 5.12;
 export const upon = (x, y, z) => x > -2.1 && x < 2.1 && y > TALL && y < 4.6 && z > -5.1 && z < 5.2;
 
@@ -40,7 +45,7 @@ export const upon = (x, y, z) => x > -2.1 && x < 2.1 && y > TALL && y < 4.6 && z
 export function targets(S, me) {
   const list = [], hold = S.items.find((i) => i.by === me.id), kind = hold?.kind || (S.hose?.by === me.id ? 'nozzle' : S.rope?.by === me.id ? 'rope' : ''), t = S.trouble, still = Math.abs(S.rv.speed) < 1.2, deal = S.deal;
   const add = (id, text, r = 0.3, more) => list.push({ id, c: SPOT[id] || HOME[id], r, f: 1, text, ...more });
-  if (S.driver === me.id) return [{ id: 'seat', c: SPOT.seat, r: 1, f: 1, text: S.solo || S.players.length < 2 || deal?.step !== 'come' ? 'Leave the wheel' : 'You are the driver', info: !S.solo && S.players.length > 1 && deal?.step === 'come', seat: true }];
+  if (S.driver === me.id) return [{ id: 'seat', c: SPOT.seat, r: 1, f: 1, text: S.solo ? 'Let Ray drive' : S.want ? `Give the wheel to ${S.players.find((p) => p.id === S.want.id)?.name}` : 'Leave the wheel', seat: true }];
   const pot = S.pot;
   for (const f of FOOD) if (SUP.includes(kind)) add(f, 'Unpack the crate', 0.3); else if (kind === f) add(f, 'Put it back', 0.27); else if (!kind) add(f, S.stock[f] ? `Take ${NAMES[f].toLowerCase()} (${S.stock[f]} left)` : `${NAMES[f]} is empty. Call a friend for supplies ($150)`, 0.27);
   if (pot.fire) add('pot', kind === 'ext' ? 'Spray the fire!' : 'FIRE! Get the extinguisher', 0.45, { hold: kind === 'ext', info: kind !== 'ext' });
@@ -65,6 +70,7 @@ export function targets(S, me) {
   else if (S.panel && S.rack.length) add('rack', `${S.rack.length} of ${S.goal} bags hidden`, 0.5, { info: true });
   if (TOOLS.includes(kind)) add(kind, `Put back the ${NAMES[kind].toLowerCase()}`, 0.3);
   if ((S.solo || S.driver < 0) && deal?.step !== 'hand') add('seat', S.solo ? 'Take the wheel' : 'Drive', 0.45);
+  else if (!S.solo && deal?.step === 'come' && !(S.want?.id === me.id)) add('seat', `Ask ${S.players.find((p) => p.id === S.driver)?.name} for the wheel`, 0.4);
   SEATS.forEach((o, i) => { if (me.sit !== i && !S.players.some((p) => p.sit === i)) list.push({ id: `sit${i}`, c: [o.p[0], o.p[1] + 0.35, o.p[2]], r: 0.38, f: 1, text: o.name, roof: o.roof }); });
   add('back', S.doors.back ? 'Close the door' : 'Open the door', 0.6); add('side', S.doors.side ? 'Close the door' : 'Open the door', 0.5);
   add('radio', 'Next song', 0.2);
