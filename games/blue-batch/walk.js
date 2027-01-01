@@ -3,7 +3,7 @@
 // in = true means in the room of the RV. The only way in or out is an open door: nothing else can put you through a wall.
 import * as THREE from 'three';
 import { YARD, SHOP } from './world.js';
-import { SOLIDS, STEPS, LADDER, SEAT, SEATS, TALL } from './layout.js';
+import { SOLIDS, STEPS, LADDER, SEAT, SEATS, TALL, ROOF, HATCH } from './layout.js';
 const FURNITURE = SOLIDS.filter((o) => ['seat', 'crates', 'table', 'spare', 'stove', 'cooler', 'rack', 'dash', 'sofa'].includes(o.tag));
 const R = 0.27, HIGH = 1.72, STEP = 0.52, G = 14;
 const q = new THREE.Quaternion(), qi = new THREE.Quaternion(), a = new THREE.Vector3(), b = new THREE.Vector3(), e = new THREE.Euler(), level = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
@@ -20,6 +20,7 @@ function alight(me, rv) { const w = toWorld(me, rv), base = speedAt(w, rv), v = 
 
 export function walk(me, S, land, dt, want) { // want: x right, z forward, jump, run
   const rv = S.rv, sound = [];
+  if (me.rise && (me.stun > 0 || S.driver === S.me || !me.f)) me.rise = null;
   me.stun = Math.max(0, me.stun - dt); me.land = Math.max(0, me.land - dt * 3);
   if (S.driver === S.me) { // hands on the wheel
     if (!me.seat) { if (!me.f) me.f = 1; me.yaw = 0; me.pitch = -0.1; me.seat = true; }
@@ -34,6 +35,14 @@ export function walk(me, S, land, dt, want) { // want: x right, z forward, jump,
     return sound;
   }
   me.sat = -1; me.up = false;
+  if (me.rise) { // up or down the ladder in the roof hatch: it goes by itself, hand over hand
+    const r = me.rise, was = r.t, { x, z, out } = HATCH, k = (a, b2) => { const t = Math.max(0, Math.min(1, (r.t - a) / (b2 - a))); return t * t * (3 - 2 * t); }; r.t += dt / 1.9; r.from ||= [...me.p];
+    const up = r.up ? [r.from, [x, 0.05, z - 0.02], [x, ROOF + 0.02, z - 0.02], out] : [r.from, [x, ROOF + 0.02, z - 0.02], [x, 0.02, z - 0.02], [x - 0.25, 0, z + 0.25]], i = r.t < 0.18 ? 0 : r.t < 0.82 ? 1 : 2, q = i === 0 ? k(0, 0.18) : i === 1 ? Math.max(0, Math.min(1, (r.t - 0.18) / 0.64)) : k(0.82, 1);
+    me.p = up[i].map((v, j) => v + (up[i + 1][j] - v) * q); me.v = [0, 0, 0]; me.in = me.p[1] < 1.9; me.climb = true; me.ground = false; me.moved = 2; me.lift = 0; me.eye += (1.5 - me.eye) * Math.min(1, dt * 7); me.near = [...out]; const old = me.bob; me.bob += dt * 4.6; if (Math.floor(old / Math.PI) !== Math.floor(me.bob / Math.PI)) sound.push('rung');
+    { const want = 0, d = Math.atan2(Math.sin(want - me.yaw), Math.cos(want - me.yaw)); if (was < 0.5) me.yaw += d * Math.min(1, dt * 5); if (r.up && was < 0.7) me.pitch += ((was < 0.2 ? 0.7 : 0.25) - me.pitch) * Math.min(1, dt * 4); }
+    if (r.t >= 1) { me.p = [...up[3]]; me.in = !r.up; me.rise = null; me.climb = false; me.ground = true; }
+    return sound;
+  }
   me.lift *= Math.exp(-dt * 11); me.tilt += ((me.f ? 0.82 : 0) - me.tilt) * Math.min(1, dt * 7);
   const up = a.set(0, 1, 0).applyQuaternion(q.fromArray(rv.q)).y, can = me.stun <= 0;
   if (me.f && up < 0.4 && !me.in) alight(me, rv);

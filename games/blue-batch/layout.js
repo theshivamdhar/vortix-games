@@ -16,8 +16,12 @@ export const SOLIDS = [
 ];
 // only for feet: the physics leaves them out, or they would scrape over every bump
 export const STEPS = [b(-1.9, 1.9, -0.5, -0.4, 5.12, 5.62, 'step'), b(-0.65, 0.65, -0.9, -0.8, 5.12, 5.95, 'step'), b(2.05, 2.4, -0.5, -0.4, -3.55, -2.45, 'step'), b(2.05, 2.75, -0.9, -0.8, -3.55, -2.45, 'step')];
+// windows that can break. ax: 0 = in a side wall, 2 = front or back. u: along that wall, y: height
+export const WINDOWS = [[[-5.4, -4.1, 1.08, 2], [-2.95, -0.85, 1.35, 2.02], [-0.25, 1.2, 1.35, 2.02], [3.55, 4.6, 1.3, 2]], [[-5.4, -4.1, 1.08, 2], [-0.4, 0.65, 1.35, 2.02], [3.45, 4.65, 1.1, 2]]];
+export const GLASS = [{ ax: 2, at: -5.74, u: [-1.84, 1.84], y: [1.08, 2.42] }, ...WINDOWS.flatMap((l, i) => l.map(([a, c, d, e]) => ({ ax: 0, at: i ? 2 : -2, u: [a, c], y: [d, e] }))), { ax: 2, at: 5.07, u: [-0.39, 0.39], y: [1.18, 1.88], door: 'back' }, { ax: 0, at: 2.01, u: [-3.33, -2.67], y: [1.18, 1.88], door: 'side' }];
+export const HATCH = { x: 0.45, z: -2.3, w: 0.36, out: [0.45, ROOF, -1.45] }; // the way to the roof from inside
 export const LADDER = { x0: 0.8, x1: 1.75, z0: 5.1, z1: 5.8 };
-export const WHEELS = [[-1.72, -4.3], [1.72, -4.3], [-1.72, 3], [1.72, 3]], WHEEL_R = 0.55, FLAT = 2;
+export const WHEELS = [[-1.72, -4.3], [1.72, -4.3], [-1.72, 3], [1.72, 3]], WHEEL_R = 0.55, FLAT = 2, SIDES = ['front left', 'front right', 'back left', 'back right'], wheelAt = (t) => { const [x, z] = WHEELS[t?.wheel ?? FLAT]; return [Math.sign(x) * 2.02, -0.65, z]; };
 export const TEST = 10.5, SHAKE = 4.2, LOOK = 13, MASKS = 4; // seconds: the test of the bags, the handshake, a police visit. And how many gas masks there are
 export const SEAT = [-1, 0.42, -4.12], WINCH = [0, -0.3, -7.25];
 // where the crew can sit: place, which way you look, where you stand up again
@@ -32,7 +36,7 @@ export const GUNS = { pistol: { dmg: 34, n: 1, wait: 0.26, mag: 10, load: 1.3, f
 // the way an officer walks through the RV: [second, x, y, z]
 const ROUND = [[0, 3.3, -1.25, -5], [0.9, 2.55, -0.8, -3], [1.6, 1.4, 0, -3], [2.3, 0.1, 0, -2.6], [4.6, 0.05, 0, 0.9], [8, 0.05, 0, 0.9], [9.4, 0.05, 0, -0.9], [10.8, 0.1, 0, -2.8], [11.6, 1.5, 0, -3], [12.3, 2.6, -0.8, -3], [13, 3.4, -1.25, -5]];
 export function roundAt(age) { let i = 0; while (i < ROUND.length - 2 && ROUND[i + 1][0] < age) i++; const a = ROUND[i], b = ROUND[i + 1], k = Math.max(0, Math.min(1, (age - a[0]) / (b[0] - a[0]))); return { p: [1, 2, 3].map((j) => a[j] + (b[j] - a[j]) * k), to: [b[1], 0, b[3]], go: Math.hypot(b[1] - a[1], b[3] - a[3]) / (b[0] - a[0]) }; }
-export const SPOT = { sugar: [-1.55, 1, -2.65], syrup: [-1.55, 1, -1.9], dye: [-1.55, 1, -1.15], pot: [1.55, 1.2, -1.6], knob: [1.2, 0.72, -1.02], cooler: [1.5, 1.05, 0.1], table: [-1.5, 1, 0.5], rack: [1.6, 1.1, 2.1], seat: [-1, 0.95, -4.1], back: [0, 1.2, 5.06], side: [1.97, 1.2, -3], radio: [0.1, 1.08, -5.3], vent: [0.5, 2.85, 0.6], wheel: [-2.02, -0.65, 3], hood: [0, 0.95, -6.6], cap: [-2.05, 0.35, 1.2], fuse: [1.86, 1.45, 3.22], valve: [1.8, 1.62, -0.92], panel: [1.28, 1.5, 1.0], mask: [-1.84, 1.55, -0.55], hook: [0, -0.15, -7.4], push: [0, 0.75, 5.3], scan: [1.05, 1.08, -5.2] };
+export const SPOT = { sugar: [-1.55, 1, -2.65], syrup: [-1.55, 1, -1.9], dye: [-1.55, 1, -1.15], pot: [1.55, 1.2, -1.6], knob: [1.2, 0.72, -1.02], cooler: [1.5, 1.05, 0.1], table: [-1.5, 1, 0.5], rack: [1.6, 1.1, 2.1], seat: [-1, 0.95, -4.1], back: [0, 1.2, 5.06], side: [1.97, 1.2, -3], radio: [0.1, 1.08, -5.3], vent: [0.5, 2.85, 0.6], wheel: [-2.02, -0.65, 3], hood: [0, 0.95, -6.6], cap: [-2.05, 0.35, 1.2], fuse: [1.86, 1.45, 3.22], valve: [1.8, 1.62, -0.92], panel: [1.28, 1.5, 1.0], mask: [-1.84, 1.55, -0.55], hook: [0, -0.15, -7.4], push: [0, 0.75, 5.3], scan: [1.05, 1.08, -5.2], hatch: [0.45, 2.36, -2.3], hatchR: [0.45, 2.7, -2.3] };
 export const SUP = ['sup0', 'sup1', 'sup2'], EACH = 3; // crates of powder, solvent and catalyst, and how many batches are in one
 export const JOBS = { cook: ['COOK', 'mix, stir, open the valve'], pack: ['PACKER', 'smash, weigh, hide the bags'], guard: ['LOOKOUT', 'police radio, roof, repairs, fuel'], drive: ['DRIVER', 'keep it on the road'] };
 export const FOOD = ['sugar', 'syrup', 'dye'], TOOLS = Object.keys(HOME);
@@ -43,9 +47,9 @@ export const upon = (x, y, z) => x > -2.1 && x < 2.1 && y > TALL && y < 4.6 && z
 // Everything a player could use right now, with the words for it. The owner of the room checks with the same list.
 // S = the state of the trip, me = the player in it. hold: keep the button down. mini: opens a small game of skill.
 export function targets(S, me) {
-  const list = [], hold = S.items.find((i) => i.by === me.id), kind = hold?.kind || (S.hose?.by === me.id ? 'nozzle' : S.rope?.by === me.id ? 'rope' : ''), t = S.trouble, still = Math.abs(S.rv.speed) < 1.2, deal = S.deal;
+  const buyer = S.buyer || 'The buyer', list = [], hold = S.items.find((i) => i.by === me.id), kind = hold?.kind || (S.hose?.by === me.id ? 'nozzle' : S.rope?.by === me.id ? 'rope' : ''), t = S.trouble, still = Math.abs(S.rv.speed) < 1.2, deal = S.deal;
   const add = (id, text, r = 0.3, more) => list.push({ id, c: SPOT[id] || HOME[id], r, f: 1, text, ...more });
-  if (S.driver === me.id) return [{ id: 'seat', c: SPOT.seat, r: 1, f: 1, text: S.solo ? 'Let Ray drive' : S.want ? `Give the wheel to ${S.players.find((p) => p.id === S.want.id)?.name}` : 'Leave the wheel', seat: true }];
+  if (S.driver === me.id) return [{ id: 'seat', c: SPOT.seat, r: 1, f: 1, text: S.solo ? 'Let Jonesy drive' : S.want ? `Give the wheel to ${S.players.find((p) => p.id === S.want.id)?.name}` : 'Leave the wheel', seat: true }];
   const pot = S.pot;
   for (const f of FOOD) if (SUP.includes(kind)) add(f, 'Unpack the crate', 0.3); else if (kind === f) add(f, 'Put it back', 0.27); else if (!kind) add(f, S.stock[f] ? `Take ${NAMES[f].toLowerCase()} (${S.stock[f]} left)` : `${NAMES[f]} is empty. Call a friend for supplies ($150)`, 0.27);
   if (pot.fire) add('pot', kind === 'ext' ? 'Spray the fire!' : 'FIRE! Get the extinguisher', 0.45, { hold: kind === 'ext', info: kind !== 'ext' });
@@ -77,7 +81,9 @@ export function targets(S, me) {
   add('radio', 'Next song', 0.2);
   if (S.fuse) add('fuse', `Reset the fuses (${S.fuse})`, 0.3);
   if (S.vent) add('vent', 'Pull out the old filter!', 0.45, { hold: true, roof: true });
+  add('hatch', kind === 'tire' || kind === 'flat' ? 'Too big for the hatch' : 'Climb up to the roof', 0.4, { info: kind === 'tire' || kind === 'flat' }); add('hatchR', 'Climb down inside', 0.5, { roof: true });
   if (t?.kind === 'tire') {
+    const add = (id, text, r, more) => list.push({ id, c: wheelAt(t), r, f: 1, text, ...more });
     if (!still) add('wheel', 'Stop the RV first', 0.6, { info: true });
     else if (t.step === 0) add('wheel', 'Pump the jack up', 0.6, { hold: true });
     else if (t.step === 1) add('wheel', kind === 'wrench' ? 'Unscrew the 5 nuts' : 'Bring the wrench for the nuts', 0.6, { hold: kind === 'wrench', info: kind !== 'wrench' });
@@ -87,6 +93,7 @@ export function targets(S, me) {
     else add('wheel', 'Let the jack down', 0.6, { hold: true });
   }
   if (t?.kind === 'engine') add('hood', kind === 'water' ? 'Pour in the water' : 'Overheated: bring the water can', 0.75, { hold: kind === 'water', info: kind !== 'water' });
+  else if (still && (S.dmg >= 30 || t?.kind === 'wreck')) add('hood', kind === 'wrench' ? `Repair the RV · ${Math.round(100 - S.dmg)}%` : 'Damaged: bring the wrench to repair it', 0.75, { hold: kind === 'wrench', info: kind !== 'wrench' });
   // stuck in the mud: the winch at the front, a post up the road, and everybody else pushes at the back
   if (t?.kind === 'mud') {
     if (t.step === 0) { if (kind !== 'rope') add('hook', kind ? 'Empty your hands first' : S.rope ? 'Somebody has the rope' : 'Take the winch rope', 0.6, { info: !!kind || !!S.rope }); else if (S.land) list.push({ id: 'anchor', c: [S.land.mud.post[0], S.land.mud.post[1] + 1, S.land.mud.post[2]], r: 0.7, f: 0, text: 'Hook the rope to the post' }); }
@@ -102,8 +109,9 @@ export function targets(S, me) {
   // the deal, face to face
   if (deal && deal.step !== 'come' && deal.at) {
     const [a, b2] = deal.at;
-    if (deal.step === 'hand') list.push({ id: 'buyer', c: a, r: 0.6, f: 0, text: kind === 'duffel' ? 'Hand over the duffel bag' : 'Mama Okra waits for the duffel bag', info: kind !== 'duffel' });
-    if (deal.step === 'offer') { list.push({ id: 'accept', c: a, r: 0.6, f: 0, text: `Shake hands: $${deal.offer.toLocaleString('en')}` }); if (!deal.pushed) list.push({ id: 'more', c: b2, r: 0.6, f: 0, text: 'Ask the bookkeeper for more (risky)' }); }
+    if (deal.step === 'hand') list.push({ id: 'buyer', c: a, r: 0.6, f: 0, text: kind === 'duffel' ? 'Hand over the duffel bag' : `${buyer} waits for the duffel bag`, info: kind !== 'duffel' });
+    if (deal.step === 'offer') { list.push({ id: 'accept', c: a, r: 0.6, f: 0, text: `Shake hands: $${deal.offer.toLocaleString('en')}` }); if (!deal.pushed) list.push({ id: 'more', c: b2, r: 0.6, f: 0, text: 'Ask the money man for more (risky)' }); }
+    if (deal.step === 'case') list.push({ id: 'case', c: b2, r: 0.8, f: 0, text: `Take the money: $${deal.offer.toLocaleString('en')}` });
   }
   // your friends: help them up, give them what you hold, or simply a high five
   if (me.sit === undefined || me.sit < 0) for (const p of S.players) if (p.id !== me.id && p.id !== S.driver && p.f === me.f) {
@@ -119,7 +127,7 @@ export function targets(S, me) {
     for (const [k, g] of Object.entries(GOODS)) { const has = S.own?.includes(k); put(`buy_${k}`, g.at, has ? `${g.name}: you have it` : kind && k === 'chicken' ? 'Empty your hands first' : money < g.price ? `${g.name} $${g.price}: you only have $${Math.floor(money)}` : `Buy ${g.name.toLowerCase()} $${g.price}: ${g.does}`, 0.34, { info: has || money < g.price || (!!kind && k === 'chicken') }); }
     put('atm_out', [ATM[0], 1.5, ATM[2]], me.bank >= 1 ? `Take $${Math.min(100, Math.floor(me.bank))} from your account ($${Math.floor(me.bank).toLocaleString('en')})` : 'Your account is empty', 0.2, { info: !(me.bank >= 1) });
     put('atm_in', [ATM[0], 1.0, ATM[2]], money >= 1 ? `Put $${Math.min(100, Math.floor(money))} into your account` : 'Your pocket is empty', 0.2, { info: !(money >= 1) });
-    put('bones', [BONES[0], 1.4, BONES[2]], 'Talk to Bones', 0.4);
+    put('bones', [BONES[0], 1.4, BONES[2]], 'Talk to Mick', 0.4);
     put('clerk', [CLERK[0], 1.4, CLERK[2]], 'Say hello', 0.5);
   }
   return list;

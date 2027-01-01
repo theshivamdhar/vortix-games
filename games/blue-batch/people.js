@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { box, tube, ball, group, mat, add, bake, gasMask, STEEL, GLOW } from './parts.js';
 
-export const SUITS = [0xffc928, 0xff5a8a, 0x3ddc84, 0xa66bff, 0xff7b2e, 0x39b8ff, 0xf2f2f2, 0xe23b3b, 0x23262d, 0x2f4d3a, 0xd9a520], SKINS = [0xf3c89f, 0xdca06c, 0xa86a3e, 0x70432a, 0xffdf45, 0x8fd18a];
-export const HATS = ['chef', 'cowboy', 'beanie', 'cap', 'helmet', 'bucket', 'none', 'hood', 'porkpie', 'phones', 'crown'], FACES = ['smile', 'cool', 'shock', 'angry', 'prof'];
-export const cleanLook = (l = {}) => ({ suit: (l.suit | 0) % SUITS.length, skin: (l.skin | 0) % SKINS.length, hat: (l.hat | 0) % HATS.length, face: (l.face | 0) % FACES.length });
+export const SUITS = [0xffc928, 0xff5a8a, 0x3ddc84, 0xa66bff, 0xff7b2e, 0x39b8ff, 0xf2f2f2, 0xe23b3b, 0x23262d, 0x2f4d3a, 0xd9a520, 0x8d939c], SKINS = [0xf3c89f, 0xdca06c, 0xa86a3e, 0x70432a, 0xffdf45, 0x8fd18a];
+export const HATS = ['chef', 'cowboy', 'beanie', 'cap', 'helmet', 'bucket', 'none', 'hood', 'porkpie', 'phones', 'crown', 'bald', 'slick', 'short'], FACES = ['smile', 'cool', 'shock', 'angry', 'prof', 'grin', 'old', 'calm', 'gold'], WEARS = ['overalls', 'hoodie', 'shirt', 'suit', 'jacket'];
+export const cleanLook = (l = {}) => ({ suit: (l.suit | 0) % SUITS.length, skin: (l.skin | 0) % SKINS.length, hat: (l.hat | 0) % HATS.length, face: (l.face | 0) % FACES.length, wear: (l.wear | 0) % WEARS.length });
 const shade = (c, k) => new THREE.Color(c).multiplyScalar(k).getHex();
 
 // hats sit on the head: 0 is just below its top. The head is 0.46 wide and 0.43 deep
@@ -25,17 +25,24 @@ function hat(kind, suit, g) {
 const half = new THREE.CircleGeometry(1, 20, Math.PI, Math.PI), disc = new THREE.CircleGeometry(1, 20);
 const EYE = 0.235, L1 = 0.37, L2 = 0.34, HIP = 0.79, SHOULDER = 0.35; // the legs: thigh, shin, and how high the hips are
 export function person(l, ghost) { // the face looks to -z. l.cop: a police uniform
-  const look = cleanLook(l), cop = !!l?.cop, color = cop ? 0x26386b : SUITS[look.suit], suit = mat(color, { roughness: 0.62 }), trim = mat(shade(color, 0.7), { roughness: 0.66 }), dark = mat(0x23262d, { roughness: 0.6 }), S = SKINS[look.skin], skin = mat(S, { roughness: 0.5 }), glove = cop ? dark : mat(0x3f97dc, { roughness: 0.42 }), ink = mat(0x15161a, { roughness: 0.35 }), hair = mat([0x2a1a12, 0x5a3418, 0x17120f, 0x0f0c0b, 0xb5803a, 0x3a5a3a][look.skin], { roughness: 0.85 });
+  const look = cleanLook(l), cop = !!l?.cop, wear = cop ? 'cop' : WEARS[look.wear], work = wear === 'overalls', color = cop ? 0x26386b : SUITS[look.suit], suit = mat(color, { roughness: 0.62 }), trim = mat(shade(color, 0.7), { roughness: 0.66 }), dark = mat(0x23262d, { roughness: 0.6 }), S = SKINS[look.skin], skin = mat(S, { roughness: 0.5 }), glove = cop ? dark : work ? mat(0x3f97dc, { roughness: 0.42 }) : skin, legsM = cop || work || wear === 'suit' ? suit : mat(wear === 'hoodie' ? 0x3b4f74 : wear === 'jacket' ? 0x2a2622 : 0xb7a27c, { roughness: 0.85 }), ink = mat(0x15161a, { roughness: 0.35 }), hair = mat([0x2a1a12, 0x5a3418, 0x17120f, 0x0f0c0b, 0xb5803a, 0x3a5a3a][look.skin], { roughness: 0.85 });
   const face = FACES[look.face], cap = cop ? 'cop' : HATS[look.hat], g = group(), hips = group(g, 0, HIP, 0), torso = group(hips);
   // body: two blocks, a belt, a zip, a pocket
-  box(0.5, 0.2, 0.27, suit, 0, 0.005, 0, hips, 0.035);
+  box(0.5, 0.2, 0.27, legsM, 0, 0.005, 0, hips, 0.035);
   box(0.52, 0.54, 0.29, suit, 0, 0.325, 0, torso, 0.045); box(0.53, 0.06, 0.3, dark, 0, 0.075, 0, torso, 0.012); box(0.09, 0.07, 0.02, mat(0xd8a531, STEEL), 0, 0.075, -0.155, torso, 0.01);
+  if (!cop && !work) { // normal clothes: a hood, buttons, or a jacket with a tie
+    const shirt = mat(wear === 'jacket' ? 0xe9e2d0 : look.suit === 4 ? 0xffe14a : 0xf4f5f7, { roughness: 0.8 }), B = (w, h, d, m, x, y, z, r = 0.01, turn = 0) => { box(w, h, d, m, x, y, z, torso, r).rotation.z = turn; };
+    if (wear === 'hoodie') { B(0.54, 0.14, 0.14, trim, 0, 0.58, 0.14, 0.05); B(0.34, 0.14, 0.03, trim, 0, 0.2, -0.15, 0.015); for (const s of [-1, 1]) B(0.014, 0.16, 0.012, shirt, s * 0.06, 0.48, -0.155, 0.004); B(0.2, 0.1, 0.012, mat(0x17181c), 0, 0.38, -0.149, 0.004); }
+    if (wear === 'shirt') { for (const s of [-1, 1]) B(0.15, 0.05, 0.03, trim, s * 0.08, 0.575, -0.145, 0.01, s * 0.5); for (let i = 0; i < 5; i++) B(0.018, 0.018, 0.012, shirt, 0, 0.5 - i * 0.09, -0.15, 0.004); B(0.12, 0.1, 0.012, trim, 0.14, 0.42, -0.149, 0.006); B(0.012, 0.07, 0.012, 0x2b5fd0, 0.16, 0.46, -0.157, 0.003); }
+    if (wear === 'suit' || wear === 'jacket') { B(0.17, 0.4, 0.014, shirt, 0, 0.39, -0.147, 0.004); for (const s of [-1, 1]) { B(0.09, 0.36, 0.03, trim, s * 0.1, 0.42, -0.15, 0.008, -s * 0.2); B(0.03, 0.03, 0.014, dark, s * 0.05, 0.17, -0.152, 0.006); } if (wear === 'suit') { B(0.065, 0.34, 0.014, mat(look.suit === 4 ? 0x2f7fd0 : 0x1a1c22, { roughness: 0.5 }), 0, 0.37, -0.157, 0.006); B(0.08, 0.06, 0.02, mat(look.suit === 4 ? 0x2f7fd0 : 0x1a1c22, { roughness: 0.5 }), 0, 0.56, -0.157, 0.01); } }
+  } else {
   box(0.028, 0.42, 0.012, mat(0xe9edf0, { roughness: 0.35, metalness: 0.5 }), 0, 0.33, -0.148, torso, 0.004); for (const s of [-1, 1]) { const q = box(0.15, 0.05, 0.02, trim, s * 0.08, 0.57, -0.145, torso, 0.01); q.rotation.z = s * 0.5; }
   box(0.15, 0.13, 0.014, trim, 0.145, 0.4, -0.147, torso, 0.008); if (cop) { box(0.085, 0.085, 0.02, mat(0xf2c14a, STEEL), 0.145, 0.42, -0.157, torso, 0.015).rotation.z = 0.785; box(0.07, 0.11, 0.06, dark, -0.2, 0.47, -0.16, torso, 0.012); } else { box(0.07, 0.04, 0.012, mat(0x1fa8ff, GLOW(0x0a6ab0, 0.6)), 0.145, 0.42, -0.157, torso, 0.006); box(0.014, 0.1, 0.012, mat(0xe8b23a), 0.2, 0.44, -0.157, torso, 0.003); }
-  const pack = group(torso); { box(0.28, 0.3, 0.07, trim, 0, 0.36, 0.17, pack, 0.025); for (const s of [-1, 1]) box(0.05, 0.4, 0.02, dark, s * 0.18, 0.35, 0.15, pack, 0.006); } pack.visible = !cop;
+  }
+  const pack = group(torso); { box(0.28, 0.3, 0.07, trim, 0, 0.36, 0.17, pack, 0.025); for (const s of [-1, 1]) box(0.05, 0.4, 0.02, dark, s * 0.18, 0.35, 0.15, pack, 0.006); } pack.visible = !cop && work;
   // head
   const head = group(torso, 0, 0.6, 0); box(0.46, 0.41, 0.43, skin, 0, 0.205, 0, head, 0.075);
-  if (cap !== 'hood') { box(0.475, 0.1, 0.445, hair, 0, 0.37, 0.004, head, 0.045); box(0.475, 0.24, 0.1, hair, 0, 0.27, 0.178, head, 0.035); for (const s of [-1, 1]) box(0.03, 0.15, 0.2, hair, s * 0.225, 0.3, 0.06, head, 0.012); if (cap === 'none' || cap === 'phones') { box(0.3, 0.07, 0.06, hair, -0.06, 0.385, -0.2, head, 0.025); box(0.12, 0.055, 0.05, hair, 0.14, 0.39, -0.2, head, 0.02); } }
+  if (cap === 'bald') for (const s of [-1, 1]) box(0.03, 0.06, 0.16, mat(shade(S, 0.82), { roughness: 0.8 }), s * 0.226, 0.24, 0.06, head, 0.012); else if (cap === 'slick') { box(0.475, 0.1, 0.45, hair, 0, 0.385, 0.01, head, 0.045); box(0.47, 0.26, 0.11, hair, 0, 0.27, 0.178, head, 0.04); box(0.43, 0.05, 0.1, hair, 0, 0.42, -0.14, head, 0.02); for (const s of [-1, 1]) box(0.028, 0.16, 0.2, hair, s * 0.226, 0.3, 0.06, head, 0.012); } else if (cap === 'short') { box(0.468, 0.055, 0.436, hair, 0, 0.395, 0.004, head, 0.025); box(0.468, 0.2, 0.06, hair, 0, 0.3, 0.19, head, 0.025); for (const s of [-1, 1]) box(0.022, 0.1, 0.24, hair, s * 0.228, 0.335, 0.05, head, 0.01); } else if (cap !== 'hood') { box(0.475, 0.1, 0.445, hair, 0, 0.37, 0.004, head, 0.045); box(0.475, 0.24, 0.1, hair, 0, 0.27, 0.178, head, 0.035); for (const s of [-1, 1]) box(0.03, 0.15, 0.2, hair, s * 0.225, 0.3, 0.06, head, 0.012); if (cap === 'none' || cap === 'phones') { box(0.3, 0.07, 0.06, hair, -0.06, 0.385, -0.2, head, 0.025); box(0.12, 0.055, 0.05, hair, 0.14, 0.39, -0.2, head, 0.02); } }
   // the face: two eyes that look around, brows, and a mouth drawn with a few flat shapes
   const Z = -0.2165, eyes = group(head, 0, EYE, Z), big = face === 'shock' ? 1.25 : 1; eyes.userData.live = true;
   const balls = [-1, 1].map((s) => { const e = group(eyes, s * 0.095, 0, 0); if (face === 'shock') box(0.1, 0.125, 0.008, 0xffffff, 0, 0, 0.001, e, 0.004); box(0.052 * big, 0.092 * big, 0.012, ink, 0, 0, -0.002, e, 0.006); box(0.019, 0.026, 0.006, mat(0xffffff, GLOW(0xffffff, 0.5)), 0.01, 0.022, -0.01, e, 0.002); return e; });
@@ -44,9 +51,14 @@ export function person(l, ghost) { // the face looks to -z. l.cop: a police unif
   const flat = (geo, m, x, y, z, w, h, turn = 0) => { const o = add(geo, m, x, y, Z + z, head, 0, Math.PI, turn); o.scale.set(w, h, 1); return o; }, mouth = mat(0x6b1f24, { roughness: 0.6 }), white = mat(0xffffff, { roughness: 0.35 });
   if (face === 'smile') { flat(half, mouth, 0, 0.125, -0.002, 0.075, 0.062); box(0.11, 0.018, 0.006, white, 0, 0.114, Z - 0.003, head, 0.002); flat(half, mat(0xe8707a), 0, 0.085, -0.004, 0.035, 0.02); }
   else if (face === 'shock') flat(disc, mouth, 0, 0.085, -0.002, 0.04, 0.052); else if (face === 'angry') { box(0.13, 0.05, 0.008, mouth, 0, 0.09, Z, head, 0.004); box(0.115, 0.016, 0.01, white, 0, 0.1, Z - 0.002, head, 0.002); }
-  else { const q = box(0.12, 0.018, 0.01, mouth, 0.01, 0.095, Z, head, 0.004); q.rotation.z = -0.14; box(0.022, 0.03, 0.01, mouth, -0.05, 0.1, Z, head, 0.004); }
+  else if (face !== 'grin' && face !== 'gold') { const q = box(0.12, 0.018, 0.01, mouth, 0.01, 0.095, Z, head, 0.004); q.rotation.z = -0.14; box(0.022, 0.03, 0.01, mouth, -0.05, 0.1, Z, head, 0.004); }
   if (face === 'cool') { const k = mat(0x0c0d10, { roughness: 0.06, metalness: 0.6 }); for (const s of [-1, 1]) { box(0.17, 0.105, 0.03, k, s * 0.1, EYE + 0.002, Z - 0.02, head, 0.014); box(0.012, 0.022, 0.24, k, s * 0.237, EYE + 0.03, -0.11, head, 0.004); } box(0.06, 0.02, 0.022, k, 0, EYE + 0.03, Z - 0.02, head, 0.005); }
   if (face === 'prof') { const k = mat(0x2b2f36, STEEL); for (const s of [-1, 1]) { for (const y of [-0.062, 0.062]) box(0.14, 0.014, 0.014, k, s * 0.1, EYE + y, Z - 0.02, head, 0.004); for (const x of [-0.066, 0.066]) box(0.014, 0.13, 0.014, k, s * 0.1 + x, EYE, Z - 0.02, head, 0.004); box(0.01, 0.014, 0.23, k, s * 0.237, EYE + 0.03, -0.11, head, 0.003); } box(0.05, 0.012, 0.012, k, 0, EYE + 0.01, Z - 0.02, head, 0.003); box(0.2, 0.035, 0.03, hair, 0, 0.13, Z - 0.008, head, 0.01); box(0.17, 0.085, 0.05, hair, 0, 0.022, Z + 0.006, head, 0.02); }
+  if (face === 'grin') { box(0.19, 0.06, 0.008, mouth, 0, 0.1, Z - 0.001, head, 0.004); box(0.175, 0.03, 0.01, white, 0, 0.113, Z - 0.003, head, 0.003); }
+  if (face === 'gold') { box(0.17, 0.07, 0.008, mouth, 0, 0.095, Z - 0.001, head, 0.004); box(0.15, 0.03, 0.01, mat(0xf2c02e, { metalness: 0.9, roughness: 0.2, emissive: 0x6a4a00, emissiveIntensity: 0.5 }), 0, 0.108, Z - 0.003, head, 0.003); box(0.26, 0.05, 0.03, hair, 0, 0.02, Z + 0.008, head, 0.012); for (const s of [-1, 1]) box(0.03, 0.12, 0.03, hair, s * 0.13, 0.065, Z + 0.008, head, 0.01); }
+  if (face === 'old') { for (const s of [-1, 1]) { box(0.1, 0.012, 0.01, mat(shade(S, 0.72)), s * 0.1, EYE - 0.075, Z - 0.001, head, 0.003); box(0.012, 0.08, 0.01, mat(shade(S, 0.72)), s * 0.11, 0.11, Z - 0.001, head, 0.003).rotation.z = s * 0.3; } box(0.3, 0.05, 0.02, mat(shade(S, 0.86), { roughness: 0.9 }), 0, 0.03, Z + 0.004, head, 0.012); }
+  if (face === 'calm') { const k = mat(0x8a8f98, STEEL); for (const s of [-1, 1]) { for (const y of [-0.055, 0.055]) box(0.13, 0.01, 0.012, k, s * 0.1, EYE + y, Z - 0.02, head, 0.003); for (const x of [-0.062, 0.062]) box(0.01, 0.116, 0.012, k, s * 0.1 + x, EYE, Z - 0.02, head, 0.003); box(0.008, 0.012, 0.23, k, s * 0.237, EYE + 0.03, -0.11, head, 0.003); } box(0.05, 0.01, 0.012, k, 0, EYE + 0.01, Z - 0.02, head, 0.003); }
+  if (l?.beard) { box(0.2, 0.03, 0.03, hair, 0, 0.13, Z - 0.006, head, 0.01); box(0.17, 0.07, 0.04, hair, 0, 0.03, Z + 0.004, head, 0.02); for (const s of [-1, 1]) box(0.03, 0.12, 0.03, hair, s * 0.095, 0.08, Z + 0.002, head, 0.01); }
   const mask = group(head, 0, 0.095, -0.215); { gasMask(mask, 0.9); const k = mat(0x17191e, { roughness: 0.9 }); for (const y of [0.05, 0.2]) { for (const s of [-1, 1]) box(0.016, 0.035, 0.46, k, s * 0.238, y, 0.215, mask, 0.004); box(0.48, 0.035, 0.016, k, 0, y, 0.445, mask, 0.004); } } mask.userData.live = true; mask.visible = false;
   hat(cap, suit, group(head, 0, 0.365, 0));
   // arms and legs: two blocks each, with a block hand and a boot
@@ -56,7 +68,7 @@ export function person(l, ghost) { // the face looks to -z. l.cop: a police unif
     return { a, b, h, s };
   });
   const legs = [-1, 1].map((s) => {
-    const a = group(hips, s * 0.128, 0, 0); box(0.238, L1 + 0.07, 0.258, suit, 0, -L1 / 2 + 0.015, 0, a, 0.04); const b = group(a, 0, -L1, 0); box(0.228, L2 + 0.03, 0.246, suit, 0, -L2 / 2 + 0.03, 0, b, 0.035); box(0.16, 0.13, 0.03, trim, 0, -0.01, -0.122, b, 0.012);
+    const a = group(hips, s * 0.128, 0, 0); box(0.238, L1 + 0.07, 0.258, legsM, 0, -L1 / 2 + 0.015, 0, a, 0.04); const b = group(a, 0, -L1, 0); box(0.228, L2 + 0.03, 0.246, legsM, 0, -L2 / 2 + 0.03, 0, b, 0.035); if (work || cop) box(0.16, 0.13, 0.03, trim, 0, -0.01, -0.122, b, 0.012);
     const c = group(b, 0, -L2, 0); box(0.245, 0.15, 0.27, dark, 0, 0.005, 0, c, 0.03); box(0.245, 0.1, 0.16, dark, 0, -0.03, -0.17, c, 0.035); box(0.252, 0.03, 0.385, mat(0x0f1013, { roughness: 0.95 }), 0, -0.075, -0.06, c, 0.01);
     return { a, b, c, s };
   });

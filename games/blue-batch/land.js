@@ -6,6 +6,7 @@ import { buildScenery } from './scenery.js';
 import { add, box, tube, ball, ring, group, mat, sign, bake, drawn, thing, STEEL, GLOW } from './parts.js';
 import { person, pose } from './people.js';
 import { TEST, SHAKE } from './layout.js';
+import { chapter, buyerOf } from './story.js';
 
 // Skies are bright (HDR) photos (Poly Haven, CC0) stored as two small pictures: the colours, and how much brighter each spot really is.
 const SKIES = {
@@ -25,22 +26,35 @@ const model = (name) => keep(`m${name}`, () => gltf.loadAsync(`assets/props/${na
   return { geometry: g, material: m.material };
 }));
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-const skyOf = (renderer, id) => keep(`s${id}`, async () => {
-  const o = SKIES[id], [color, gain] = await Promise.all([loader.loadAsync(`assets/${o.file}.webp`), loader.loadAsync(`assets/${o.file}_gain.webp`)]);
-  const t = new THREE.WebGLRenderTarget(color.image.width, color.image.height, { type: THREE.HalfFloatType, depthBuffer: false });
-  quad.material = new THREE.ShaderMaterial({ depthTest: false, uniforms: { color: { value: color }, gain: { value: gain }, k: { value: o.k }, G: { value: o.G }, cap: { value: o.cap || 1e4 }, tint: { value: new THREE.Vector3(...(o.tint || [1, 1, 1])) } },
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: 'uniform sampler2D color, gain; uniform float k, G, cap; uniform vec3 tint; varying vec2 vUv; void main() { gl_FragColor = vec4(tint * min(vec3(cap), pow(texture2D(color, vUv).rgb, vec3(2.2)) * exp2(texture2D(gain, vUv).r * G) / k), 1.0); }' });
-  const old = renderer.getRenderTarget(); renderer.setRenderTarget(t); renderer.render(quad, flatCam); renderer.setRenderTarget(old);
-  t.texture.mapping = THREE.EquirectangularReflectionMapping; t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter;
-  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(t.texture).texture; pm.dispose();
-  return { ...o, texture: t.texture, env, dir: new THREE.Vector3(...o.direction).normalize() };
-});
+const skyPics = (id) => keep(`sky${SKIES[id].file}`, () => Promise.all([loader.loadAsync(`assets/${SKIES[id].file}.webp`), loader.loadAsync(`assets/${SKIES[id].file}_gain.webp`)]));
+// the sky of a trip: one photo melts into the next while you drive, and sun, fog and headlights follow. keys: [[part of the trip, sky], …]
+async function makeSky(renderer, keys) {
+  const pics = {}; for (const [, id] of keys) pics[id] ||= skyPics(id); for (const id in pics) pics[id] = await pics[id];
+  const big = new THREE.WebGLRenderTarget(2048, 1024, { type: THREE.HalfFloatType, depthBuffer: false }), small = new THREE.WebGLRenderTarget(512, 256, { type: THREE.HalfFloatType, depthBuffer: false }), pm = new THREE.PMREMGenerator(renderer);
+  for (const t of [big, small]) { t.texture.mapping = THREE.EquirectangularReflectionMapping; t.texture.wrapS = THREE.RepeatWrapping; t.texture.minFilter = t.texture.magFilter = THREE.LinearFilter; }
+  const u = { mixK: { value: 0 } }; for (const q of ['A', 'B']) for (const n of ['color', 'gain', 'k', 'G', 'cap', 'tint']) u[n + q] = { value: n === 'tint' ? new THREE.Vector3() : null };
+  const one = (q) => `min(vec3(cap${q}), tint${q} * pow(texture2D(color${q}, vUv).rgb, vec3(2.2)) * exp2(texture2D(gain${q}, vUv).r * G${q}) / k${q})`;
+  const mixer = new THREE.ShaderMaterial({ depthTest: false, uniforms: u, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: `uniform sampler2D colorA, gainA, colorB, gainB; uniform float mixK, kA, GA, capA, kB, GB, capB; uniform vec3 tintA, tintB; varying vec2 vUv; void main() { gl_FragColor = vec4(mix(${one('A')}, ${one('B')}, mixK), 1.0); }` });
+  const sky = { texture: big.texture, env: null, dir: new THREE.Vector3(), fog: new THREE.Color(), sun: new THREE.Color(), power: 1, light: 1, exposure: 1, dark: 0 }, c = new THREE.Color(); let env = null, shown = -1, lit = -1;
+  const put = (q, id) => { const o = SKIES[id]; [u[`color${q}`].value, u[`gain${q}`].value] = pics[id]; u[`k${q}`].value = o.k; u[`G${q}`].value = o.G; u[`cap${q}`].value = o.cap || 1e4; u[`tint${q}`].value.set(...(o.tint || [1, 1, 1])); };
+  const draw = (to) => { const old = renderer.getRenderTarget(); quad.material = mixer; renderer.setRenderTarget(to); renderer.render(quad, flatCam); renderer.setRenderTarget(old); };
+  sky.set = (at) => { // at: how much of the trip is done, 0 to 1
+    let i = 0; while (i < keys.length - 2 && keys[i + 1][0] <= at) i++; const A = keys[i], B = keys[i + 1] || A, k = B === A || A[1] === B[1] ? 0 : Math.max(0, Math.min(1, (at - A[0]) / (B[0] - A[0]))), now = i + k; if (Math.abs(now - shown) < 0.006) return; const a = SKIES[A[1]], b = SKIES[B[1]], L = (n) => a[n] + (b[n] - a[n]) * k;
+    const redo = shown < 0 || Math.floor(now) !== Math.floor(shown) || k > 0; shown = now; put('A', A[1]); put('B', B[1]); u.mixK.value = k;
+    sky.dir.set(...a.direction.map((v, j) => v + (b.direction[j] - v) * k)).normalize(); sky.fog.set(a.fog).lerp(c.set(b.fog), k); sky.sun.set(a.sun).lerp(c.set(b.sun), k); sky.light = L('light'); sky.exposure = L('exposure'); const n = (o) => (o === SKIES.night ? 1 : o === SKIES.sunset ? 0.3 : 0); sky.dark = n(a) + (n(b) - n(a)) * k; sky.power = L('power') * (1 - Math.max(0, sky.dark - 0.3) * (1 - sky.dark) * 1.6);
+    if (redo) draw(big); if (redo && (lit < 0 || Math.abs(now - lit) > 0.07)) { lit = now; draw(small); env = pm.fromEquirectangular(small.texture, env); sky.env = env.texture; }
+  };
+  // the sky itself: a ball around the camera, drawn only where nothing else is
+  sky.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { t: { value: big.texture } }, vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = (projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0)).xyww; }', fragmentShader: 'varying vec3 d; uniform sampler2D t; void main() { vec3 n = normalize(d); gl_FragColor = vec4(texture2D(t, vec2(atan(n.z, n.x) * 0.15915494 + 0.5, asin(clamp(n.y, -1.0, 1.0)) * 0.31830989 + 0.5)).rgb, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); sky.dome.frustumCulled = false; sky.dome.renderOrder = 1; sky.night = keys.some((q) => q[1] === 'night'); sky.set(0);
+  sky.free = () => { sky.dome.geometry.dispose(); sky.dome.material.dispose(); big.dispose(); small.dispose(); env?.dispose(); pm.dispose(); mixer.dispose(); }; return sky;
+}
+// the men around the buyer. When the deal goes wrong, the same faces shoot
+export const GUARDS = [{ suit: 8, skin: 1, hat: 11, face: 1, wear: 4 }, { suit: 7, skin: 3, hat: 13, face: 3, wear: 4 }, { suit: 9, skin: 0, hat: 12, face: 5, wear: 3 }, { suit: 8, skin: 2, hat: 2, face: 3, wear: 1 }, { suit: 9, skin: 1, hat: 13, face: 3, wear: 4 }];
 export const PLANTS = ['cactus', 'joshua', 'linden', 'snowpine', 'sandrock', 'basalt'];
 
-export async function buildLand(renderer, seed, wanted) {
+export async function buildLand(renderer, seed, wanted, trip = 0) { // trip 0: only the picture behind the menu
   const w = makeWorld(seed, wanted), b = w.biome, g = new THREE.Group(), own = [], std = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...o }); own.push(m); return m; };
-  const [sky, map, normalMap, road, roadN, roadR] = await Promise.all([skyOf(renderer, b.sky), photo(`${b.ground}_color`, true), photo(`${b.ground}_normal`), photo('asphalt_color', true), photo('asphalt_normal'), photo('asphalt_rough')]);
+  const [sky, map, normalMap, road, roadN, roadR] = await Promise.all([makeSky(renderer, (trip && chapter(trip).sky || [[0, b.sky]]).map(([p, id]) => [p, id === 'day' && b.sky === 'desert' ? 'desert' : id])), photo(`${b.ground}_color`, true), photo(`${b.ground}_normal`), photo('asphalt_color', true), photo('asphalt_normal'), photo('asphalt_rough')]);
   // many small things: only the ones close to you are drawn
   const shade = (m) => { m.userData.close = 0; let n = 0; m.onBeforeShadow = () => { n = m.count; m.count = m.userData.close; }; m.onAfterShadow = () => { m.count = n; }; }; // only what stands close by throws a shadow
   const crowds = [], crowd = (m, reach) => { shade(m); const n = m.count, all = m.instanceMatrix.array.slice(), col = m.instanceColor?.array.slice(); crowds.push({ m, n, all, col, reach: reach * reach }); return m; };
@@ -55,7 +69,7 @@ export async function buildLand(renderer, seed, wanted) {
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const m = new THREE.Mesh(geo, soil); m.receiveShadow = true; g.add(m); return m;
   };
-  ground(w.cells.pos, w.cells.idx, 7);
+  g.add(sky.dome); ground(w.cells.pos, w.cells.idx, 7);
   { // far away: a coarse net under the fine one
     const C = 40, box3 = new THREE.Box3(); for (const p of w.pts) box3.expandByPoint(new THREE.Vector3(p.x, 0, p.z)); box3.expandByScalar(720);
     const nx = Math.ceil((box3.max.x - box3.min.x) / C), nz = Math.ceil((box3.max.z - box3.min.z) / C), pos = [], idx = [];
@@ -156,8 +170,8 @@ export async function buildLand(renderer, seed, wanted) {
   const board = document.createElement('canvas'); board.width = 512; board.height = 192; const bc = board.getContext('2d'), boardT = new THREE.CanvasTexture(board); boardT.colorSpace = THREE.SRGBColorSpace; own.push(boardT); const show = new THREE.Sprite(new THREE.SpriteMaterial({ map: boardT, transparent: true, depthTest: false, toneMapped: false })); show.scale.set(1.5, 0.56, 1); show.position.set(2.45, 1.8, -2.1); show.visible = false; show.renderOrder = 8; gate.add(show); own.push(show.material);
   kit.traverse((o) => { o.userData.live = true; }); for (const o of [bag, sample, money]) o.traverse((q) => { q.userData.live = true; });
   bake(gate); 
-  // Mama Okra, the bookkeeper and two men who only stand there
-  const crew = [[2.6, 0, { suit: 3, skin: 2, hat: 1, face: 1 }], [0, 0, { suit: 6, skin: 0, hat: 3, face: 3 }], [4.9, -1.6, { suit: 7, skin: 3, hat: 6, face: 1 }], [-2.2, -1.4, { suit: 7, skin: 1, hat: 6, face: 1 }], [1.35, -2.55, { suit: 6, skin: 0, hat: 6, face: 1 }]].map(([x, z, look], i) => { const p = person(look); p.position.set(x, 0, z); p.rotation.y = Math.PI; if (!i) p.scale.setScalar(1.12); gate.add(p); p.userData.post = [x, z]; return p; });
+  // the buyer, the money man and two men who only stand there, and the chemist behind the table
+  const crew = [[2.6, 0, buyerOf(trip || 1)], [0, 0, GUARDS[2]], [4.9, -1.6, GUARDS[0]], [-2.2, -1.4, GUARDS[1]], [1.35, -2.55, { suit: 6, skin: 0, hat: 13, face: 7, wear: 2 }]].map(([x, z, look], i) => { const p = person(look); p.position.set(x, 0, z); p.rotation.y = Math.PI; if (!i) p.scale.setScalar(1.12); gate.add(p); p.userData.post = [x, z]; return p; });
   const deal = playDeal({ gate, crew, bag, sample, money, kit, liquid, show, bc, board, boardT });
 
   // the deep mud on the mountain trail, with a post for the winch
@@ -170,13 +184,13 @@ export async function buildLand(renderer, seed, wanted) {
   out.update = (eye, dt, time) => {
     scenery.update(eye, dt, time); water.update(eye, dt, time); out.roar = water.near(eye);
     for (const [m, y] of floats) { m.position.y = y + Math.sin(time) * 0.6; m.rotation.y += dt * 0.4; }
-    const close = (eye.x - end.x) ** 2 + (eye.z - end.z) ** 2 < 14000; for (const p of crew) p.visible = close; if (close) { const l = scenery.light; l.visible = true; l.color.set(0xffa04a); l.distance = 26; l.intensity = 22 + Math.sin(time * 11) * 3 + Math.sin(time * 7.3) * 3; gate.localToWorld(l.position.set(0, 2.6, -1)); } // one lamp for the shop and the fires: every lamp makes the whole picture slower, also when it is off
+    const close = (eye.x - end.x) ** 2 + (eye.z - end.z) ** 2 < 14000; for (const p of crew) p.visible = close; if (close) { const l = scenery.light; l.visible = true; l.color.set(0xffa04a); l.distance = 26; l.intensity = (22 + Math.sin(time * 11) * 3 + Math.sin(time * 7.3) * 3) * (1 - 0.72 * sky.dark); gate.localToWorld(l.position.set(0, 2.6, -1)); } // one lamp for the shop and the fires: every lamp makes the whole picture slower, also when it is off
     if (close) deal.update(out.S, eye, dt, time);
     if ((out.cull -= dt) > 0) return; out.cull = 0.35;
     for (const k of crowds) { let c = 0; for (const [from, to] of [[0, 2600], [2600, k.reach]]) { if (from) k.m.userData.close = c; for (let i = 0; i < k.n; i++) { const o = i * 16, d2 = (k.all[o + 12] - eye.x) ** 2 + (k.all[o + 14] - eye.z) ** 2; if (d2 < from || d2 >= to) continue; k.m.instanceMatrix.array.set(k.all.subarray(o, o + 16), c * 16); if (k.col) k.m.instanceColor.array.set(k.col.subarray(i * 3, i * 3 + 3), c * 3); c++; } } k.m.count = c; k.m.instanceMatrix.needsUpdate = true; if (k.col) k.m.instanceColor.needsUpdate = true; }
     for (const h of herds) { let a = 0, f = 0; for (const t of h.list) { const d = (t.x - eye.x) ** 2 + (t.z - eye.z) ** 2; if (d > out.seeTo) continue; const m = d < out.fine ? h.near : h.far, i = d < out.fine ? a++ : f++; m.setMatrixAt(i, t.m); m.setColorAt(i, c.set(t.color || 0xffffff)); } for (const [m, n] of [[h.near, a], [h.far, f]]) { m.count = m.userData.close = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
   };
-  out.free = () => { scenery.free(); g.removeFromParent(); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); for (const m of own) m.dispose(); };
+  out.free = () => { sky.free(); scenery.free(); g.removeFromParent(); g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); for (const m of own) m.dispose(); };
   return out;
 }
 
@@ -206,7 +220,7 @@ function buildRiver(w, g, own, std, biome) {
 }
 
 // ---------- the deal, played by the people themselves ----------
-// Okra takes the bag to the table and opens it, the chemist takes a sample, the flask turns blue, he nods or he does not. Then hands are shaken.
+// The buyer takes the bag to the table and opens it, the chemist takes a sample, the flask turns blue, he nods or he does not. Then hands are shaken.
 function playDeal({ gate, crew, bag, sample, money, kit, liquid, show, bc, boardT }) {
   const [okra, book, , , chem] = crew, S1 = THREE.MathUtils.smoothstep, v = new THREE.Vector3(), clear = new THREE.Color(0xf4f8fa), blue = new THREE.Color(0x1f9fff), murk = new THREE.Color(0x7a9a86); let shown = '', from = null;
   const walk = (p, x, z, dt, speed = 1.7) => { const dx = x - p.position.x, dz = z - p.position.z, d = Math.hypot(dx, dz); if (d < 0.05) return 0; const s = Math.min(d, speed * dt); p.position.x += (dx / d) * s; p.position.z += (dz / d) * s; face(p, Math.atan2(-dx, -dz), dt); return speed; };
@@ -217,8 +231,11 @@ function playDeal({ gate, crew, bag, sample, money, kit, liquid, show, bc, board
   return { hand, update(S, eye, dt, time) {
     const d = S?.deal, step = d?.step || 'come', e = gate.worldToLocal(v.copy(eye)), ex = e.x, ez = e.z, t = step === 'test' ? TEST - d.t : step === 'offer' || step === 'shake' || step === 'done' ? 99 : -1, seen = Math.hypot(ex - 2.6, ez) < 16, n = Math.max(1, S?.sold?.length || 1), good = (d?.q || 0) * 100 >= (S?.pure || 0);
     const still = { move: 0, pitch: 0, stun: 0, act: 0 }, idle = (p, i) => { let m = 0; const [x, z] = p.userData.post; m = walk(p, x, z, dt); if (!m && seen) look(p, ex, ez, dt); pose(p, { ...still, move: m, pitch: Math.sin(time * 1.3 + i) * 0.06 }, dt, { gest: 0 }); };
+    // a fight: the guards are somebody else's job now (the rules move them), the others duck behind the table with their hands up
+    const war = !!S?.war; crew[1].visible &&= !war; crew[2].visible &&= !war; crew[3].visible &&= !war;
+    if (war) { for (const [p, x] of [[okra, 2.35], [chem, 0.6]]) { const m = walk(p, x, -2.9, dt, 3.4); if (!m) look(p, ex, ez, dt); p.position.y = m ? 0 : -0.28; pose(p, { ...still, move: m, pitch: 0.1 }, dt, { gest: 'up' }); } bag.visible = true; bag.position.set(0.78, 0.83, -1.55); bag.userData.closed.visible = false; bag.userData.open.visible = true; sample.visible = false; money.visible = step === 'case'; if (money.visible) { money.position.set(1.3, 0.9, -1.45); money.rotation.y = Math.PI; board('YOUR MONEY', `$${d.offer.toLocaleString('en')}`, '#4ade80', 1); } else show.visible = false; return; }
     idle(crew[2], 2); idle(crew[3], 3);
-    // Mama Okra
+    // the buyer
     let m = 0, opts = {}, pitch = 0; const carry = t >= 0 && t < 2.1;
     if (t >= 0 && t < 99) { m = t < 1.7 ? walk(okra, 0.72, -0.72, dt, 1.9) : 0; if (!m) look(okra, 0.72, -2, dt); opts = { hold: carry, work: t > 2.1 && t < 3.3 }; pitch = -0.35; if (t > 4) { look(okra, 1.35, -2.5, dt); opts = { gest: 'arms' }; pitch = 0; } }
     else if (t === 99) { const back = [2.6, 0.15]; m = walk(okra, ...back, dt, 2.2); if (!m) look(okra, ex, ez, dt); opts = step === 'shake' ? { gest: 'shake', beat: d.t } : { gest: m ? 0 : 'offer' }; }
