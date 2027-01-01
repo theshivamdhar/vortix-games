@@ -1,14 +1,15 @@
 // The whole trip: physics (Rapier) and rules. Only the owner of a room runs this, 60 steps a second.
 // Players walk on their own computer (walk.js) and tell this file where they are.
 import { makeWorld, ROAD, STOPS, YARD, LOT, LANE, GOODS, PUMPS, LOAD, FORK, JOIN } from './world.js';
-import { chapter, goalOf, PEOPLE } from './story.js';
+import { chapter, goalOf, featuresOf, PEOPLE } from './story.js';
 import { SUP, EACH, SOLIDS, HX, HOME, SPOT, FOOD, TOOLS, NAMES, WHEELS, WHEEL_R, FLAT, SEAT, SEATS, TEST, SHAKE, LOOK, GUNS, roundAt, TALL, inside, upon, targets } from './layout.js';
 
-export const TIME = 600, OVERTIME = 90, SWAP = 60, SWAP2 = 75, DT = 1 / 60, MATE = 99; // MATE: your cousin, who does the other job when you play alone
+export const TIME = 600, OVERTIME = 90, SWAP = 110, SWAP2 = 120, GAP = 24, DT = 1 / 60, MATE = 99; // MATE: your cousin, who does the other job when you play alone
 export { goalOf };
 // the gearbox: how many times the engine turns for one turn of the wheel, times the pull of the back axle
 export const RATIO = [0, 34, 20.5, 14, 10.6, 8.3], BACKWARD = 32, LEVER = ['P', 'R', 'N', 'D', 'M'], IDLE = 750, REDLINE = 4300;
 const torque = (rpm) => 285 * clamp(1 - ((rpm - 2500) / 3300) ** 2, 0.25, 1) * (rpm > REDLINE ? 0 : 1); // Nm
+const SOFT = [14, 2.2, 3.2, -0.4]; // the springs, and how low the weight is
 const LAND = 1, RV = 2, ITEM = 4, BODY = 8, HEAVY = 16;
 const groups = (me, others) => ((me << 16) | others) >>> 0;
 const rand = (a, b) => a + Math.random() * (b - a), pick = (l) => l[Math.floor(Math.random() * l.length)], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -41,7 +42,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   for (const o of land.houses) if (!o.float) world.createCollider(R.ColliderDesc.cylinder(4, o.r).setTranslation(o.x, o.y + 3, o.z).setCollisionGroups(groups(LAND, 0xffff)), fixed);
 
   // ---------- the RV: a heavy box on four springs ----------
-  const p0 = land.at(0), rvBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p0.x, p0.y + 1.3, p0.z).setRotation(Q(yawQ(-p0.h))).setCanSleep(false).setAdditionalMassProperties(MASS, { x: 0, y: -0.55, z: -0.4 }, { x: 11000, y: 12500, z: 4200 }, { x: 0, y: 0, z: 0, w: 1 }));
+  const p0 = land.at(0), rvBody = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p0.x, p0.y + 1.3, p0.z).setRotation(Q(yawQ(-p0.h))).setCanSleep(false).setAdditionalMassProperties(MASS, { x: 0, y: SOFT[3], z: -0.4 }, { x: 11000, y: 12500, z: 4200 }, { x: 0, y: 0, z: 0, w: 1 }));
   for (const o of land.rails) world.createCollider(R.ColliderDesc.cuboid(0.08, 0.75, o.long / 2).setTranslation(o.x, o.y, o.z).setRotation(Q(mul(yawQ(o.yaw), [Math.sin(o.tilt / 2), 0, 0, Math.cos(o.tilt / 2)]))).setFriction(0.05).setCollisionGroups(groups(LAND, 0xffff)), fixed);
   for (const l of [...land.around.all()]) if (l.pillar) world.createCollider(R.ColliderDesc.cylinder(4, 0.4).setTranslation(l.x, l.y + 4, l.z).setCollisionGroups(groups(LAND, 0xffff)), fixed);
   const doors = {};
@@ -55,16 +56,16 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   car.indexUpAxis = 1; car.setIndexForwardAxis = 2;
   WHEELS.forEach(([x, z], i) => {
     car.addWheel({ x, y: -0.3, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, 0.48, WHEEL_R);
-    car.setWheelSuspensionStiffness(i, 21); car.setWheelSuspensionCompression(i, 3.6); car.setWheelSuspensionRelaxation(i, 5.4); car.setWheelMaxSuspensionTravel(i, 0.4); car.setWheelMaxSuspensionForce(i, 60000); car.setWheelSideFrictionStiffness(i, 0.9);
+    car.setWheelSuspensionStiffness(i, SOFT[0]); car.setWheelSuspensionCompression(i, SOFT[1]); car.setWheelSuspensionRelaxation(i, SOFT[2]); car.setWheelMaxSuspensionTravel(i, 0.4); car.setWheelMaxSuspensionForce(i, 60000); car.setWheelSideFrictionStiffness(i, 0.9);
   });
   const rv = { p: arr(rvBody.translation()), q: qarr(rvBody.rotation()), v: [0, 0, 0], w: [0, 0, 0], a: [0, 0, 0], speed: 0, steer: 0, s: 0, n: 0, susp: [0.4, 0.4, 0.4, 0.4], spin: 0, gas: 0, brake: 0, lever: 'P', gear: 1, rpm: IDLE, hand: 0, shift: 0 };
   let rvWas = { p: rv.p, q: rv.q };
   const toRV = (p) => back(rv.q, sub(p, rv.p)), fromRV = (l) => add(rv.p, turn(rv.q, l)), velAt = (p) => { const r = sub(p, rv.p), w = rv.w; return [rv.v[0] + w[1] * r[2] - w[2] * r[1], rv.v[1] + w[2] * r[0] - w[0] * r[2], rv.v[2] + w[0] * r[1] - w[1] * r[0]]; };
 
   // ---------- the state everybody sees ----------
-  const plot = chapter(trip), recipe = [...FOOD].sort(() => Math.random() - 0.5);
+  const plot = chapter(trip), feat = featuresOf(trip), has = (f) => feat.includes(f), recipe = [...FOOD].sort(() => Math.random() - 0.5);
   const s = {
-    seed, route: 0, way: 0, hid: 0, camp: null, slide: 0, sold: [], biome: land.id, t: 0, left: TIME, solo: people.length === 1, goal: goalOf(trip, people.length), trip, rush: null, chase: null, fuse: 0, driveCash: 0, chapter: plot.name, pure: plot.pure, recipe, stock: { sugar: plot.stock, syrup: plot.stock, dye: plot.stock }, panel: 0, fumes: 0, heat: plot.heat, raid: null, call: null, cops: [], bust: null, fork: null, want: null, killed: 0,
+    seed, feat, go: people[0].name ? 0 : 1, alarm: null, route: 0, way: 0, hid: 0, camp: null, slide: 0, sold: [], biome: land.id, t: 0, left: TIME, solo: people.length === 1, goal: goalOf(trip, people.length), trip, rush: null, chase: null, fuse: 0, driveCash: 0, chapter: plot.name, pure: plot.pure, recipe, stock: { sugar: plot.stock, syrup: plot.stock, dye: plot.stock }, panel: 0, fumes: 0, heat: plot.heat, raid: null, call: null, cops: [], bust: null, fork: null, want: null, killed: 0,
     deal: { step: 'come', at: null, offer: 0, pushed: 0, t: 0, note: '' }, crates: land.stops.flatMap((o) => LOAD.map((c) => o.out(...c))), rope: null, jobs: {}, scanT: 8, wild: false, msg: '', msgT: 0, driver: people.length === 1 ? MATE : -1, swapIn: SWAP, over: null, events: [],
     pot: { has: [], temp: 20, heat: 0, cook: 0, done: 0, fire: 0, q: 1, psi: 0, stir: 0, stirs: 0 }, cool: [null, null], table: null, rack: [], doors: { back: 0, side: 0 }, radio: 1, vent: 0, smoke: 0, trouble: null, bonus: 0, fuel: 0.62, can: 1, hose: null, stop: null, own: own.filter((k) => k === 'disco' || k === 'bobble'), land,
     items: [], props: [], rv, progress: 0,
@@ -74,13 +75,17 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   // the cousin: a real cook with hands, only not a person
   const mate = s.solo ? { ...players[0], id: MATE, name: 'Cousin Ray', look: { suit: 6, skin: 0, hat: 1, face: 1 }, p: [...SEAT], inp: { ix: 0, iz: 0 }, hold: null, stats: { bonk: 0, boxes: 0, fixes: 0, fell: 0, smash: 0 }, wait: 1 } : null;
   const everyone = () => (mate ? [...players, mate] : players), who = (id) => everyone().find((p) => p.id === id);
-  let nextId = 1, told = {}, eventIn = 50, lastEvent = '', panelT = 0, jobTurn = 0, crashT = 0, flipT = 0, stuckT = 0, waitT = 0, driftT = 0, trouble0 = 0, wallT = 0, bestS = -99, raidIn = 25, throttle = 0, shiftWait = 0, seen = 0;
+  let nextId = 1, told = {}, eventIn = 50, lastEvent = '', panelT = 0, jobTurn = 0, crashT = 0, flipT = 0, stuckT = 0, waitT = 0, driftT = 0, trouble0 = 0, wallT = 0, bestS = -99, raidIn = 25, throttle = 0, shiftWait = 0, seen = 0, calm = -14, alarmT = 0, alarmN = 0;
   // money: into the pocket of one player, or to the team. A fine that is too big for the pocket is paid by the team.
   const earn = (p, n) => { if (!p || p.id === MATE) { s.bonus += n; return; } const rest = p.money + n; p.money = Math.max(0, rest); if (rest < 0) s.bonus += rest; };
   const atWheel = () => players.find((p) => p.id === s.driver);
   const phone = (who, text) => { s.call = { who, text, t: 8.5, n: (s.call?.n || 0) + 1 }; sound('phone'); };
   const bubble = (p, text, t = 3) => { if (p) p.say = { text, t }; }, gesture = (p, g, t = 1.2) => { p.gest = g; p.gestT = t; };
   const done = new Set(), say = (m, t = 3) => { s.msg = m; s.msgT = t; }, sound = (n, p) => s.events.push(p ? [n, ...p.map((v) => +v.toFixed(1))] : [n]);
+  // one crisis at a time: the next one waits until everybody had a moment to breathe. An alarm says what happened and what to do
+  const crisis = () => !!(s.raid || s.chase || s.bust || s.cops.length || s.trouble || s.vent || s.fuse || s.slide === 1 || s.pot.fire || s.fork || s.backup || s.deal.step !== 'come');
+  const places = () => [...STOPS.filter(() => s.fuel < 0.56), FORK - 118, ...(land.route ? [] : [...(has('slide') ? [land.slide.s - 62] : []), ...(has('mud') ? [land.mud.s] : [])]), ...(plot.rivals ? [JOIN + 280] : [])], clear = (m) => !places().some((q) => q > rv.s - (q === FORK - 118 ? 150 : 40) && q - rv.s < m); // nothing big waits just down the road
+  const quietNow = () => calm > GAP, alarm = (title, sub, t = 5) => { s.alarm = { n: ++alarmN, title, sub }; alarmT = t; s.msgT = 0; };
   const worldOf = (p) => (p.f ? fromRV(p.p) : p.p), eye = (p) => { const w = worldOf(p); return p.f ? add(w, turn(rv.q, [0, 1.55, 0])) : add(w, [0, 1.55, 0]); };
   const dirOf = (p) => { const d = [-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch)]; return p.f ? turn(rv.q, d) : d; };
 
@@ -146,7 +151,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
 
   // ---------- the wheel changes hands ----------
   // it only happens at a good moment: nobody outside, nothing on fire
-  const busyNow = () => !!(s.fork || s.bust || s.cops.length || s.camp || s.slide === 1 || (s.solo && rv.s > FORK - 260 && rv.s < FORK + 50) || s.trouble || s.vent || s.pot.fire || s.raid || s.chase || s.fuse || s.stop || s.hose || s.deal.step !== 'come') || players.some((p) => p.busy || !p.f || !inside(...p.p.map((v, i) => (i === 1 ? v + 0.1 : v))) || p.stun > 0);
+  const busyNow = () => !!(s.fork || s.bust || s.cops.length || s.camp || s.slide === 1 || (s.solo && calm < 3) || (s.solo && players[0]?.hold != null) || (s.solo && rv.s > FORK - 260 && rv.s < FORK + 50) || s.trouble || s.vent || s.pot.fire || s.raid || s.chase || s.fuse || s.stop || s.hose || s.deal.step !== 'come') || players.some((p) => p.busy || !p.f || !inside(...p.p.map((v, i) => (i === 1 ? v + 0.1 : v))) || p.stun > 0);
   const seatOf = (p, on) => { p.sit = -1; p.f = 1; p.p = on ? [...SEAT] : [0, 0, -3.1]; p.tele = (p.tele || 0) + 1; };
   const hand = (from, to) => { if (s.hose?.by === from.id) s.hose = null; if (s.rope?.by === from.id) s.rope = null; const it = held(from); if (!it) return; from.hold = null; it.by = to.id; to.hold = it.id; };
   function trade(toYou) { // you and your cousin change places, and whatever was carried stays in the kitchen
@@ -308,6 +313,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     rv.on = slick; rv.wet = !!slick; rv.trail = trail;
     if (dead || (flat && (t.step || t.work || v > 4))) gas = 0; if (flat && (t.step || t.work)) brake = 1;
     if (dead && (v < 1.4 || speed < 0)) brake = 1; // broken down on a hill: it must not roll away from the crew
+    if (d && !stuck && (rv.lever === 'D' || rv.lever === 'M') && gas < 0.05 && speed < 0.25) brake = Math.max(brake, 0.8); // it holds itself on a hill, also without a foot on the brake
     // the foot on the pedal is never on or off at once
     throttle += clamp(gas - throttle, -3.5 * DT, 1.9 * DT); rv.gas = throttle; rv.brake = brake;
     const L = rv.lever, on = L === 'D' || L === 'M' || L === 'R', ratio = L === 'R' ? BACKWARD : RATIO[rv.gear], along = L === 'R' ? -speed : speed, wheelRpm = Math.max(0, (along / WHEEL_R) * ratio * 9.549);
@@ -346,9 +352,10 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   const DRIVE = -1; // the nose points to -z
   function autopilot(speed) {
     const t = s.trouble, crew = players[0], out = crew && s.driver === MATE && !crew.f;
-    const look = 6 + Math.abs(speed) * 0.62, here = land.nearest(rv.p[0], rv.p[2]);
+    const look = 6 + Math.abs(speed) * 0.62, here = land.nearest(rv.p[0], rv.p[2], 1);
     const trail = land.dirt(here.s + 8); let n = trail ? 0 : Math.abs(land.at(here.s + 14).curve) > 0.02 ? 1.4 : 2.4; if (s.raid && !trail) n = 4;
     const ahead = props.filter((o) => !o.off && o.body && LOOSE[o.kind][3] > 100 && (!isCar(o) || o.hit || o.v < 1)).map((o) => { const q = land.nearest(o.p[0], o.p[2]); return { ds: q.s - here.s, n: q.n }; }).filter((o) => o.ds > 2 && o.ds < 34 && Math.abs(o.n) < 8).sort((a, b) => a.ds - b.ds)[0];
+    if (!trail && cars.some((c) => c.on && !c.hit && c.dir < 0 && !apart(c) && c.s > here.s - 6 && c.s - here.s < 52)) n = 3.5; // room for whoever comes the other way
     if (ahead) n = ahead.n > 0 ? Math.max(-3.9, ahead.n - 4.2) : Math.min(3.9, ahead.n + 4.2);
     const aim = land.beside(here.s + look, n), l = toRV([aim.x, rv.p[1], aim.z]);
     let steer = clamp(Math.atan2(l[0], -l[2]) * 2.4, -1, 1), want = trail ? (s.chase ? 11 : 9) : 15; for (let k = 0; k < 40; k += 8) if (land.dirt(here.s + k)) want = Math.min(want, 9.5 + k * 0.12);
@@ -357,6 +364,9 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     for (const c of cars) if (near1(c) && c.v >= 1 && c.s > here.s && c.s - here.s < 24 && Math.abs(c.n - rv.n) < 2.6 && !(c.dir > 0 && s.t < c.aside && Math.abs(c.n) > 4.6)) { if (c.dir > 0 && c.s - here.s < 18 && s.t > c.aside + 4) { c.aside = s.t + 6; sound('horn', rv.p); } if (c.dir > 0 && s.t < c.aside) n = -0.6; want = Math.min(want, c.dir > 0 ? Math.max(0, c.v + (c.s - here.s - 11) * 0.5) : 6); }
     if (Math.abs(n) < 1) for (const c of cars) if (near1(c) && c.dir < 0 && c.s > here.s && c.s - here.s < 60) n = 2.2; // not into the other lane now
     { const gap = land.length - 6 - here.s; if (gap < 60) { want = Math.min(want, 1.4 + Math.max(0, gap) * 0.24); if (gap < 0.8 && s.driver === MATE) { stuckT = 0; return [steer * 0.3, 0, 1]; } } }
+    // the trip starts calmly: your cousin waits until the first batch is on the stove
+    if (!s.go && s.driver === MATE && people[0].name && s.t < (trip === 1 ? 170 : 80) && !(s.pot.has.length === 3 && s.pot.heat && !s.pot.stir)) { stuckT = 0; return [0, 0, 1]; }
+    if (!s.go && !told.go && s.driver === MATE && people[0].name) { told.go = true; bubble(mate, 'It cooks. Here we go!', 4); sound('horn', rv.p); }
     if (s.bust && !s.chase && s.driver === MATE) { stuckT = 0; return [steer * 0.3, 0, 1]; }
     if (s.fork) { stuckT = 0; const gap = FORK - 62 - here.s; want = Math.min(want, Math.max(0, gap * 0.3)); return [steer, gap > 1 && speed < want ? 0.6 : 0, gap <= 1 || speed > want + 0.5 ? 1 : 0]; }
     if (s.raid && s.driver === MATE) { stuckT = 0; return [steer, speed > 5 ? 0 : rv.n < 2 ? 0.3 : 0, speed > 5 || rv.n > 2.4 || s.raid.look ? 0.7 : 0]; }
@@ -370,10 +380,10 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     }
     // a fuel stop: your cousin pulls in next to the pumps
     if (s.driver === MATE && !t) {
-      const o = s.stop ? land.stops[s.stop.i] : land.stops.find((x) => !stopped.has(x.i) && x.s - here.s < 95 && x.s - here.s > 0);
+      const o = s.stop ? land.stops[s.stop.i] : land.stops.find((x) => !stopped.has(x.i) && x.s - here.s < 95 && x.s - here.s > 0 && (s.fuel < 0.56 || Math.min(...FOOD.map((f) => s.stock[f])) < 2));
       if (o) {
         const gap = o.s + 1 - here.s, m = o.side * (gap > 44 ? 2.4 : LANE), a = land.beside(here.s + (gap > 44 ? 14 : 9), m), b = toRV([a.x, rv.p[1], a.z]); steer = clamp(Math.atan2(b[0], -b[2]) * 2.2, -1, 1);
-        if (gap < 1.2 || s.stop) { stuckT = 0; if (!s.stop) { s.stop = { i: o.i, t: 0 }; stopped.add(o.i); say('FUEL STOP! Fill up, and get crates from the red pickup', 5); sound('horn', rv.p); } return [steer * 0.3, 0, 1]; }
+        if (gap < 1.2 || s.stop) { stuckT = 0; if (!s.stop) { s.stop = { i: o.i, t: 0 }; stopped.add(o.i); say(has('supplies') ? 'FUEL STOP! Fill up, and get crates from the red pickup' : 'FUEL STOP! Somebody fills the tank', 5); sound('horn', rv.p); } return [steer * 0.3, 0, 1]; }
         want = Math.min(want, gap > 44 ? 8 + (gap - 44) * 0.2 : Math.max(1.6, Math.min(7, gap * 0.42)));
         // the nose is against something: back off with the wheel the other way, then try again
         nudge = nudge > 0 ? nudge - DT : Math.abs(speed) < 0.25 && gap < 40 ? (nudge -= DT) < -1.2 ? 2.6 : nudge : 0; if (nudge > 0) { stopGo += DT; return [speed < -2 ? 0 : -steer || 0.5, speed > -2.2 ? -0.8 : 0, 0]; }
@@ -404,10 +414,10 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
 
   // ---------- fuel ----------
   function fuel() {
-    for (const o of land.stops) { if (rv.s > o.s + 30) stopped.add(o.i); if (!told[`b${o.i}`] && Math.abs(rv.s - o.s) < 45 && !(s.call?.t > 1)) { told[`b${o.i}`] = true; phone('bones', 'Red pickup, next to the pumps. Your crates are on it. Quick.'); } }
-    if (Math.abs(rv.speed) > 0.5) s.fuel = Math.max(0, s.fuel - (Math.abs(rv.speed) * DT * (0.75 + 0.35 * Math.abs(rv.gas))) / 1500);
+    for (const o of land.stops) { if (rv.s > o.s + 30) stopped.add(o.i); if (!told[`b${o.i}`] && Math.abs(rv.s - o.s) < 45 && has('supplies') && !crisis() && !(s.call?.t > 1)) { told[`b${o.i}`] = true; phone('bones', 'Red pickup, next to the pumps. Your crates are on it. Quick.'); } }
+    if (Math.abs(rv.speed) > 0.5) s.fuel = Math.max(0, s.fuel - (Math.abs(rv.speed) * DT * (0.75 + 0.35 * Math.abs(rv.gas))) / 2100);
     if (s.fuel < 0.2 && !told.low) { told.low = true; say('FUEL IS LOW! Stop at the next pump', 3.5); sound('fail'); } if (s.fuel > 0.3) told.low = false;
-    if (s.fuel <= 0 && !s.trouble) { s.trouble = { kind: 'fuel', s: rv.s, i: -1, step: 0, work: 0, spin: 0 }; trouble0 = s.t; say('OUT OF FUEL!', 4); sound('fail', rv.p); }
+    if (s.fuel <= 0 && !s.trouble) { s.trouble = { kind: 'fuel', s: rv.s, i: -1, step: 0, work: 0, spin: 0 }; trouble0 = s.t; alarm('OUT OF FUEL', 'Use the fuel can, outside on the left'); sound('fail', rv.p); }
     for (const p of players) p.fast = Math.max(0, p.fast - DT);
     const h = s.hose, p = h && who(h.by); if (h && !p) s.hose = null;
     if (p) {
@@ -435,10 +445,10 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
       const i = land.troubles.findIndex((t, k) => !done.has(k) && rv.s > t.s);
       if (i < 0) return;
       const t = land.troubles[i];
-      if (s.raid || s.chase) return;
+      if (!has('trouble') || rv.s > t.s + 260) return void done.add(i); if (!quietNow() || s.stop || s.hose || land.onYard(rv.p[0], rv.p[2])) return;
       s.trouble = { kind: t.kind, s: t.s, i, step: 0, work: 0, spin: 0, lift: 0 }; trouble0 = s.t;
       if (t.kind === 'tire') { rvBody.applyImpulse(V(turn(rv.q, [0, MASS * 1.6, 0])), true); sound('bang', rv.p); } else sound('fail', rv.p);
-      say({ tire: 'BANG! FLAT TYRE!', engine: 'ENGINE OVERHEATED!', fuel: 'OUT OF FUEL!' }[t.kind], 4);
+      alarm(...({ tire: ['FLAT TYRE', 'Stop. Then change the wheel outside, back left'], engine: ['ENGINE TOO HOT', 'Stop. Then pour water in at the front'], fuel: ['OUT OF FUEL', 'Use the fuel can, outside on the left'] }[t.kind]));
     }
     if (s.trouble?.kind === 'mud') return mudNow();
     const t = s.trouble, busy = (id) => players.filter((p) => p.on === id && p.stun <= 0 && ((x) => x && x.hold && near(p, x))(targets(view(), viewOf(p)).find((x) => x.id === id && !x.info)));
@@ -478,9 +488,9 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
       const d = o.s - rv.s;
       if (o.hit) { if ((o.hitT += DT) > 12 || Math.abs(d) > 70) carOff(o); continue; }
       const now = arr(o.body.translation());
-      if (o.want && len(sub(now, o.want)) > (len(sub(now, rv.p)) < 9 || cars.some((c) => c !== o && c.on && len(sub(c.p, now)) < 6) ? 0.16 : 0.7)) { // somebody hit it
+      if (o.want && len(sub(now, o.want)) > (len(sub(now, rv.p)) < 11 || cars.some((c) => c !== o && c.on && len(sub(c.p, now)) < 6) ? 0.1 : 0.7)) { // somebody hit it
         o.hit = true; o.hitT = 0; o.body.setGravityScale(1, true); sound('bang', now);
-        if (len(sub(now, rv.p)) < 9) { earn(atWheel(), -50); s.heat = Math.min(100, s.heat + 12); say('YOU HIT A CAR! -$50, and people talk', 2.2); const a = sub(now, rv.p), n = Math.hypot(a[0], a[2]) || 1; o.body.applyImpulse(V([(a[0] / n) * 1800, 2600, (a[2] / n) * 1800]), true); o.body.applyTorqueImpulse(V([rand(-700, 700), rand(-900, 900), rand(-700, 700)]), true); sound('horn', now); }
+        if (len(sub(now, rv.p)) < 11) { earn(atWheel(), -50); s.heat = Math.min(100, s.heat + 12); say('YOU HIT A CAR! -$50, and people talk', 2.2); const a = sub(now, rv.p), n = Math.hypot(a[0], a[2]) || 1; o.body.applyImpulse(V([(a[0] / n) * 1800, 2600, (a[2] / n) * 1800]), true); o.body.applyTorqueImpulse(V([rand(-700, 700), rand(-900, 900), rand(-700, 700)]), true); sound('horn', now); }
         continue;
       }
       if (d < -60 || d > 260 || o.s > land.length - 45 || o.s < 5 || land.dirt(o.s, 1) || (apart(o) && len(sub(now, rv.p)) > 90)) { carOff(o); continue; }
@@ -489,6 +499,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
       for (const b of props) if (b !== o && b.body && !b.off && LOOSE[b.kind][3] > 100) { if (Math.abs(b.p[0] - now[0]) + Math.abs(b.p[2] - now[2]) > 40) continue; const q = isCar(b) && !b.hit ? b : land.nearest(b.p[0], b.p[2]), a = ahead(q.s); if (a < 1 || a > 24) continue; if (isCar(b)) { if (Math.abs(q.n - o.n) < 2.4 && b.dir === o.dir && !(o.stall > 4)) go = Math.min(go, Math.max(0, (a - 8) * 0.7)); } else if (Math.abs(q.n - n) < 2.3) { n = q.n > 0 ? q.n - 2.7 : q.n + 2.7; go = Math.min(go, 6); } }
       const mine = apart(o) ? -1 : ahead(rv.s); if (mine > 0 && mine < 26 && Math.abs(rv.n - o.n) < 3.1 && (Math.abs(rv.speed) < 3 || o.dir > 0)) go = Math.min(go, Math.max(0, (mine - 9.5) * 0.7));
       for (const p of players) if (!p.f && Math.hypot(p.p[0] - now[0], p.p[2] - now[2]) < 12) go = 0;
+      if (o.dir < 0 && mine > 0 && mine < 55 && Math.abs(rv.n - o.n) < 5.2) { n = -4.9; go = Math.min(go, 6); if (!o.beep) { o.beep = true; sound('horn', now); } } else if (mine < 0) o.beep = false; // oncoming, and you are on their side: they swerve
       if (s.t < o.aside) go *= 0.7;
       o.stall = o.v < 0.6 && !s.trouble ? (o.stall || 0) + DT : o.stall > 4 && o.stall < 7 ? o.stall + DT : 0;
       if (o.stall > 4) { go = Math.max(go, 3); if (o.stall > 9 && Math.abs(d) > 25) { carOff(o); continue; } }
@@ -559,27 +570,27 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   }
   function onTheRoad() {
     shootout(); if (s.chase) pursuit();
-    if (s.call && (s.call.t -= DT) <= 0) s.call = { n: s.call.n, t: 0 };
-    const c = plot.calls.findIndex((q, i) => !told[`c${i}`] && rv.s >= q[0] - 15); if (c >= 0 && !(s.call?.t > 1)) { told[`c${c}`] = true; phone(plot.calls[c][1], plot.calls[c][2]); }
-    if (rv.s > FORK - 118 && rv.s < FORK && !s.stop && !told.fork) { told.fork = true; const side = land.forkDir > 0 ? 'RIGHT' : 'LEFT', other = land.forkDir > 0 ? 'LEFT' : 'RIGHT'; if (s.solo && s.driver === MATE) { s.fork = { t: 0 }; bubble(mate, 'You pick the road. Take the wheel!', 6); say('THE ROAD SPLITS! Ray stops. Take the wheel and choose', 6); } else say(`THE ROAD SPLITS! ${side}: mountain, no police. ${other}: highway`, 6); sound('ding'); }
+    if (s.call && !s.alarm && (s.call.t -= DT) <= 0) s.call = { n: s.call.n, t: 0 };
+    const c = plot.calls.findIndex((q, i) => !told[`c${i}`] && rv.s >= q[0] - 15); if (c >= 0 && !(s.call?.t > 1) && (!crisis() || s.deal.step !== 'come')) { told[`c${c}`] = true; phone(plot.calls[c][1], plot.calls[c][2]); }
+    if (rv.s > FORK - 118 && rv.s < FORK && !s.stop && !told.fork) { told.fork = true; const side = land.forkDir > 0 ? 'RIGHT' : 'LEFT', other = land.forkDir > 0 ? 'LEFT' : 'RIGHT'; if (s.solo && s.driver === MATE) { s.fork = { t: 0 }; if (trip === 1) { s.fork = null; say('UP THE MOUNTAIN! Look out of the window', 4); } else { bubble(mate, 'You pick the road. Take the wheel!', 6); alarm('THE ROAD SPLITS', 'Take the wheel and choose: mountain or highway', 6); } } else if (trip === 1) say(`Keep ${side}: up the mountain`, 6); else alarm('THE ROAD SPLITS', `${side}: mountain, slow, no police. ${other}: highway, fast, police`, 6); sound('ding'); }
     if (rv.s > FORK + 30 && rv.s < JOIN - 100 && !told.trail) { told.trail = true; say(land.route ? 'HIGHWAY. Fast, but Plum works here' : 'MOUNTAIN TRAIL. No police up here', 4); if (land.route) raidIn = Math.min(raidIn, 14); }
     if (!land.route && rv.s > land.river.s - 75 && rv.s < land.river.s && !told.bridge) { told.bridge = true; say('THE OLD BRIDGE! Slowly, and look at that waterfall', 4); bubble(who(MATE), 'Do not look down.', 3); }
     if (s.fork && (s.driver !== MATE || (s.fork.t += DT) > 32)) { if (s.driver === MATE) { s.way = Math.random() < 0.5 ? 1 : 0; bubble(mate, 'Fine. I choose!', 3); } s.fork = null; }
     if (s.want && ((s.want.t -= DT) <= 0 || s.want.id === s.driver || !who(s.want.id))) s.want = null;
     slideNow(); hideNow(); s.wild = land.dirt(rv.s); s.scanT = Math.max(0, s.scanT - DT);
-    if (!land.route && !told.mud && !s.trouble && !s.camp && rv.s > land.mud.s && rv.s < land.mud.s + 20) { told.mud = true; s.trouble = { kind: 'mud', s: rv.s, i: -1, step: 0, work: 0, spin: 0, lift: 0 }; trouble0 = s.t; say('STUCK IN THE MUD! Use the winch at the front', 5); sound('splash', rv.p); bubble(mate, 'Of course. Mud.', 3); }
+    if (has('mud') && !land.route && !told.mud && !s.trouble && !s.camp && rv.s > land.mud.s && rv.s < land.mud.s + 20) { told.mud = true; s.trouble = { kind: 'mud', s: rv.s, i: -1, step: 0, work: 0, spin: 0, lift: 0 }; trouble0 = s.t; alarm('STUCK IN THE MUD', 'Hook the winch rope to the yellow post, then pull'); sound('splash', rv.p); bubble(mate, 'Of course. Mud.', 3); }
     // heat: smoke, open doors, speeding and crashes make people talk; time and lonely places let them forget
     const wild = land.dirt(rv.s), open = s.doors.back || s.doors.side;
-    s.heat = clamp(s.heat + DT * ((smells() ? (wild ? 0.15 : 0.6) : 0) + (!wild && open && s.fumes > 0.2 ? 0.5 : 0) + (!wild && rv.speed > 19 ? 0.5 : 0) + (land.route && !wild && rv.s > FORK && rv.s < JOIN ? 0.25 : 0) - (s.hid ? 2.2 : wild ? 0.3 : 0.12)), 0, 100);
+    s.heat = !has('police') ? 0 : clamp(s.heat + DT * ((smells() ? (wild ? 0.15 : 0.6) : 0) + (!wild && open && s.fumes > 0.2 ? 0.5 : 0) + (!wild && rv.speed > 19 ? 0.5 : 0) + (land.route && !wild && rv.s > FORK && rv.s < JOIN ? 0.25 : 0) - (s.hid ? 2.2 : wild ? 0.3 : 0.12)), 0, 100);
     const quiet = !s.raid && !s.chase && !s.bust && !s.cops.length && !s.backup && !s.fork && !s.trouble && !s.stop && !s.hose && s.deal.step === 'come' && players.every((p) => p.f) && rv.s > 60;
     if (quiet) raidIn -= DT;
-    if (quiet && !wild && !land.dirt(rv.s + 170) && !(rv.s > FORK - 260 && rv.s < FORK + 40) && rv.s > 300 && (raidIn < 0 && s.heat > 26 || !told.raid && rv.s > (trip === 1 ? 420 : 300)) && !STOPS.some((q) => q - rv.s > -40 && q - rv.s < 130)) {
-      raidIn = 85; told.raid = true; if (!donuts()) { if (s.heat > 80) { boss(1, 'plum'); phone(cop(), 'I know that RV! Stop!'); say('POLICE BEHIND YOU! LOSE THEM!', 4); } else { s.raid = { left: 28, look: 0, bad: [] }; phone(cop(), fallen ? 'You knew my colleague. Pull over. Now.' : 'Good evening. A small check. Pull over, please.'); say('POLICE CHECK! Hide everything and pull over', 5); } sound('siren'); }
+    if (has('police') && quietNow() && clear(120) && quiet && !wild && !land.dirt(rv.s + 170) && !(rv.s > FORK - 260 && rv.s < FORK + 40) && rv.s > 300 && (raidIn < 0 && s.heat > 26 || !told.raid && rv.s > 300) && !STOPS.some((q) => q - rv.s > -40 && q - rv.s < 130)) {
+      raidIn = 85; told.raid = true; if (!donuts()) { if (s.heat > 80 && has('chase')) { boss(1, 'plum'); phone(cop(), 'I know that RV! Stop!'); alarm('POLICE BEHIND YOU', 'Drive fast until they are gone. Do not stop'); } else { s.raid = { left: 28, look: 0, bad: [] }; phone(cop(), fallen ? 'You knew my colleague. Pull over. Now.' : 'Good evening. A small check. Pull over, please.'); alarm('POLICE CHECK', 'Driver: pull over. Crew: stove off, shelf closed, sit down', 6); } sound('siren'); }
     }
-    if (quiet && !s.hid && plot.rivals && !told.rivals && rv.s > JOIN + 280) { told.rivals = true; boss(1, 'dent'); phone('dent', 'We found you. This will hurt a little.'); say('THE DENTISTS ARE BEHIND YOU! KEEP MOVING!', 4); sound('horn'); }
+    if (quiet && !s.hid && plot.rivals && quietNow() && !told.rivals && rv.s > JOIN + 280) { told.rivals = true; boss(1, 'dent'); phone('dent', 'We found you. This will hurt a little.'); alarm('THE DENTISTS', 'Keep moving, or open the back door and shoot'); sound('horn'); }
     if (s.raid) {
       const q = s.raid, bad = s.checks().filter((x) => !x[1]).map((x) => x[0]);
-      if (!q.look) { q.left -= DT; if (!bad.length) q.ready = (q.ready || 0) + DT; else q.ready = 0; if (q.left <= 0 || q.ready > 2) { if (Math.abs(rv.speed) > 3) { s.raid = null; s.heat = Math.min(100, s.heat + 20); boss(1, 'plum'); phone(cop(), 'Running away? Really? Fine!'); say('YOU DID NOT STOP! LOSE THEM!', 4); sound('siren'); } else { q.look = LOOK; q.left = 0; s.doors.side = 1; doors.side.setEnabled(false); sound('door', fromRV(SPOT.side)); say(`${PEOPLE[cop()][0].toUpperCase()} COMES IN. ACT NATURAL…`, 3); } } }
+      if (!q.look) { q.left -= DT; if (!bad.length) q.ready = (q.ready || 0) + DT; else q.ready = 0; if (q.left <= 0 || q.ready > 2) { if (Math.abs(rv.speed) > 3) { s.raid = null; s.heat = Math.min(100, s.heat + 20); boss(1, 'plum'); phone(cop(), 'Running away? Really? Fine!'); alarm('YOU DID NOT STOP', 'Now they chase you. Drive fast until they are gone'); sound('siren'); } else { q.look = LOOK; q.left = 0; s.doors.side = 1; doors.side.setEnabled(false); sound('door', fromRV(SPOT.side)); say(`${PEOPLE[cop()][0].toUpperCase()} COMES IN. ACT NATURAL…`, 3); } } }
       else { const age = LOOK - q.look; const lab = age > 2.6 && age < LOOK - 2.4 && bad.find((x) => LAB[x]); if (lab) return bust(lab);
       if (age > 1.5 && age < LOOK - 2) for (const x of bad) if (!LAB[x] && !q.bad.includes(x)) { q.bad.push(x); q.point = x; phone(cop(), { 'Crew sits down': 'Why is nobody sitting down?', 'RV stands still': 'Stop moving this thing!' }[x] || 'What is THAT?'); sound('fail'); }
       if ((q.look -= DT) <= 0) {
@@ -600,7 +611,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   let falling = 0, rocks = [];
   function slideNow() {
     const L = land.slide, d = L.s - rv.s; if (land.route) { if (rocks.length) clearRocks(); s.slide = 0; return; }
-    if (!s.slide && d < 62 && d > 0 && rv.s > FORK + 100) { s.slide = 1; falling = 0; say('LANDSLIDE! Steer around the rocks!', 4); sound('rocks', rv.p); bubble(mate, 'ROCKS! ROCKS!', 3); }
+    if (has('slide') && !s.slide && d < 62 && d > 0 && rv.s > FORK + 100) { s.slide = 1; falling = 0; alarm('FALLING ROCKS', 'Steer around them and do not stop', 4); sound('rocks', rv.p); bubble(mate, 'ROCKS! ROCKS!', 3); }
     if (s.slide === 1) {
       falling += DT; if (rocks.length < 20 && falling > rocks.length * 0.42) { const at = L.s + rand(-24, 24), q = land.beside(at, L.side * rand(19, 27), 0), k = pick(['rock0', 'rock0', 'rock1', 'rock1', 'rock2']), a = land.beside(at, 0, 0), dx = a.x - q.x, dz = a.z - q.z, n = Math.hypot(dx, dz), v = rand(3, 7); const o = prop(k, [q.x, land.ground(q.x, q.z) + 1.4, q.z], yawQ(rand(0, 6)), [(dx / n) * v, 0, (dz / n) * v]); o.awake = 5; rocks.push(o); if (rocks.length % 4 === 1) sound('rocks', [q.x, q.y, q.z]); }
       if (d < -45 || falling > 60) { s.slide = 2; if (d < -45) { say('THROUGH THE ROCKS! +$100', 3); s.bonus += 100; sound('cash'); } }
@@ -656,12 +667,12 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   const donuts = () => { const i = s.own.indexOf('donuts'); if (i < 0) return false; s.own.splice(i, 1); say('POLICE! ...they took the donuts and left', 3.5); sound('siren'); return true; };
   function surprises() {
     if (s.stop || s.hose || s.raid || s.chase || s.deal.step !== 'come' || s.bust || s.cops.length || s.slide === 1 || players.some((p) => !p.f)) eventIn = Math.max(eventIn, 14);
-    if ((eventIn -= DT) < 0 && !s.trouble && rv.s < land.length - 120) {
-      const cook = !s.solo || s.driver === MATE, list = ['rush', ...(cook ? ['vent', 'fuse'] : [])].filter((x) => x !== lastEvent && !(x === 'rush' && (s.rush || rv.s > land.length - 600)));
-      const e = pick(list) || ''; lastEvent = e; eventIn = rand(42, 62);
+    if ((eventIn -= DT) < 0 && quietNow() && clear(230) && !s.rush && rv.s < land.length - 120) {
+      const cook = !s.solo || s.driver === MATE, list = ['rush', ...(cook ? ['vent', 'fuse'] : [])].filter((x) => has(x) && x !== lastEvent && !(x === 'rush' && (s.rush || rv.s > land.length - 600)));
+      const e = pick(list) || ''; lastEvent = e; eventIn = rand(60, 90);
       if (e === 'rush' && !s.rush) { s.rush = { need: s.rack.length + 2, left: 110, pay: 400 }; phone('okra', 'I need 2 more bags, quickly. I pay $400 on top.'); }
-      if (e === 'fuse') { s.fuse = 4; say('POWER CUT! Reset the fuses at the back', 4); sound('fail'); }
-      if (e === 'vent') { s.vent = 0.001; say('SMOKE! The roof filter is blocked!', 4); sound('fail'); }
+      if (e === 'fuse') { s.fuse = 4; alarm('POWER CUT', 'Reset the fuses, inside at the back right'); sound('fail'); }
+      if (e === 'vent') { s.vent = 0.001; alarm('THE ROOF FILTER IS BLOCKED', 'Out the back door, up the ladder, pull it out'); sound('fail'); }
     }
     if (s.vent) {
       s.smoke = Math.min(1, s.smoke + DT / 14);
@@ -678,17 +689,17 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     const hot = full && !pot.done && !pot.fire && pot.temp > 95;
     if (hot && !pot.stir) {
       pot.cook += DT * (clamp((pot.temp - 90) / 30, 0, 1.3) / 13) * (1 + 0.15 * (up.burner || 0)) * (players.length > 2 ? 1.3 : 1) * (s.own.includes('disco') ? 1.15 : 1);
-      if (pot.cook >= 0.5 && pot.stirs < 2) { pot.stir = 1; say('It gets thick. STIR again!', 2.5); sound('ding', fromRV(SPOT.pot)); }
+      if (has('pressure') && pot.cook >= 0.5 && pot.stirs < 2) { pot.stir = 1; say('It gets thick. STIR again!', 2.5); sound('ding', fromRV(SPOT.pot)); }
       if (pot.cook >= 1) { pot.done = 1; say('BATCH READY! Pour it into a tray', 3); sound('ding', fromRV(SPOT.pot)); }
     }
     if (full && pot.temp > 135) pot.q = Math.max(0.2, pot.q - DT * 0.03);
     // the lid is on: pressure builds until somebody opens the valve
-    pot.psi = clamp(pot.psi + DT * (hot ? clamp((pot.temp - 85) / 35, 0.2, 1.8) / 21 : -0.05), 0, 1);
+    pot.psi = !has('pressure') || !['come', 'load'].includes(s.deal.step) ? 0 : clamp(pot.psi + DT * (hot ? clamp((pot.temp - 85) / 35, 0.2, 1.8) / 21 : -0.05), 0, 1);
     if (pot.psi > 0.72 && !told.psi) { told.psi = true; say('PRESSURE! Open the valve!', 2.5); sound('alarm', fromRV(SPOT.valve)); } if (pot.psi < 0.3) told.psi = false;
-    if (pot.psi >= 1 && !pot.fire) { pot.psi = 0; pot.fire = 1; pot.q = Math.max(0.2, pot.q - 0.3); s.heat = Math.min(100, s.heat + 15); s.fumes = 1; sound('bang', fromRV(SPOT.pot)); say('BOOM! The pot blew its lid!', 3.5); for (const p of players) if (p.f && Math.hypot(p.p[0] - 1.55, p.p[2] + 1.6) < 3) knock(p, [-5, 4, rand(-2, 2)], 1.3); }
-    if (!pot.fire && pot.has.length && pot.temp > 162) { pot.fire = 1; say('FIRE! FIRE! FIRE!', 3); sound('fire', fromRV(SPOT.pot)); }
+    if (pot.psi >= 1 && !pot.fire) { pot.psi = 0; pot.fire = 1; pot.q = Math.max(0.2, pot.q - 0.3); s.heat = Math.min(100, s.heat + 15); s.fumes = 1; sound('bang', fromRV(SPOT.pot)); alarm('THE POT BLEW UP', 'Fire! Get the extinguisher from the tool wall'); for (const p of players) if (p.f && Math.hypot(p.p[0] - 1.55, p.p[2] + 1.6) < 3) knock(p, [-5, 4, rand(-2, 2)], 1.3); }
+    if (!pot.fire && pot.has.length && pot.temp > 162) { pot.fire = 1; alarm('FIRE', 'Get the extinguisher from the tool wall'); sound('fire', fromRV(SPOT.pot)); }
     // fumes: the filter takes some, open doors take more (and people outside smell it)
-    s.fumes = clamp(s.fumes + DT * ((hot ? 0.022 : 0) + (s.vent ? 0.03 : -0.012) - (s.doors.back || s.doors.side ? 0.07 : 0)), 0, 1);
+    s.fumes = clamp(s.fumes + DT * ((hot && has('fumes') ? 0.022 : 0) + (s.vent ? 0.03 : -0.012) - (s.doors.back || s.doors.side ? 0.07 : 0)), 0, 1);
     if (people[0].name) for (const p of players) { const bad = p.f && inside(p.p[0], p.p[1] + 0.1, p.p[2]) && !p.mask && s.fumes > 0.45; p.dizzy = clamp(p.dizzy + DT * (bad ? (s.fumes - 0.35) * 0.16 : -0.2), 0, 1); if (p.dizzy >= 1) { p.dizzy = 0.35; knock(p, [0, 1, 1], 1.4); say(`${p.name} breathed the fumes! Gas masks are on the wall`, 3); } }
     if (pot.fire) {
       for (const p of players) {
@@ -738,9 +749,11 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
 
   s.step = () => {
     if (s.over) return;
-    s.t += DT; if (['come', 'load'].includes(s.deal.step)) s.left -= DT * (s.hid ? 0.5 : 1); // the clock stops when the bag changes hands
+    s.t += DT; calm = crisis() ? 0 : calm + DT; if (s.alarm && (alarmT -= DT) <= 0) s.alarm = null;
+    if (!s.go && (rv.s > 16 || s.t > (trip === 1 ? 180 : 90))) { s.go = 1; say('THE CLOCK RUNS NOW: 10 MINUTES', 3.5); sound('ding'); }
+    if (s.go && ['come', 'load'].includes(s.deal.step)) s.left -= DT * (s.hid ? 0.5 : 1); // the clock stops when the bag changes hands
     s.msgT = Math.max(0, s.msgT - DT); { const d = players.find((p) => p.id === s.driver); if (d) d.drove += DT; } crashT = Math.max(0, crashT - DT);
-    if ((s.swapIn -= DT) <= 5.1 && s.swapIn > 0 && busyNow()) s.swapIn = 5.1; // the countdown waits for a good moment
+    if (s.go && !(s.solo && trip === 1 && s.driver === MATE && s.rack.length < 2) && (s.swapIn -= DT) <= 5.1 && s.swapIn > 0 && busyNow()) s.swapIn = 5.1; // the countdown waits for a good moment
     if (s.swapIn <= 0 && people[0].name) swap();
     if (Math.abs(s.swapIn - 5) < DT * 0.6 && people[0].name) say(s.solo ? (s.driver === MATE ? 'YOU DRIVE IN 5...' : 'YOU COOK IN 5...') : 'ROLES SWAP IN 5...', 2.5);
     if (Math.abs(s.left) < DT * 0.6) { say('LATE! The buyer waits 90 seconds, but pays less', 5); sound('fail'); }
@@ -754,7 +767,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
     const acc = back(rv.q, times(dv, 1 / DT)); rv.a = lerp3(rv.a, acc.map((x) => clamp(x, -14, 14)), 0.18);
     rv.speed = rv.v[0] * f[0] + rv.v[1] * f[1] + rv.v[2] * f[2]; rv.spin += (rv.speed * DT) / WHEEL_R;
     rv.susp = WHEELS.map((_, i) => car.wheelSuspensionLength(i) ?? 0.45); rv.slip = WHEELS.some((_, i) => i > 1 && Math.abs(car.wheelSideImpulse(i) || 0) > MASS * 0.045);
-    let q = land.nearest(rv.p[0], rv.p[2]); if (q.s > FORK && q.s < JOIN) land.route = q.s < FORK + 45 && s.solo && s.driver === MATE ? s.way : q.r; else if (q.s < FORK) land.route = s.solo && s.driver === MATE ? s.way : land.route; s.route = land.route; rv.s = q.s; rv.n = q.n; s.progress = clamp(q.s / land.length, 0, 1);
+    let q = land.nearest(rv.p[0], rv.p[2], 1); if (q.s > FORK && q.s < JOIN) land.route = q.s < FORK + 45 && s.solo && s.driver === MATE ? s.way : q.r; else if (q.s < FORK) land.route = s.solo && s.driver === MATE ? s.way : land.route; s.route = land.route; rv.s = q.s; rv.n = q.n; s.progress = clamp(q.s / land.length, 0, 1);
     if (turn(rv.q, [0, 1, 0])[1] < 0.35) { if ((flipT += DT) > 2.5) upright('Back on its wheels!'); } else flipT = 0;
     if (q.d > 95 || rv.p[1] < land.ground(rv.p[0], rv.p[2]) - 4) upright('Back to the road!');
     { const [t, w] = land.stream(rv.p[0], rv.p[2]); if (w < 14 && t > land.river.fall && t < land.river.end + 20 && rv.p[1] < land.river.y + 3) { s.bonus -= 100; sound('splash', rv.p); upright('PULLED OUT OF THE RIVER! -$100'); } }
@@ -780,7 +793,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
       if (it.body) { const p = lerp3(it.p0, it.wp, k), q = blendQ(it.q0, it.wq, k), [lp, lq] = local(p, q); if (inside(...lp) || upon(...lp)) { o.p = lp; o.q = lq; } else { o.f = 0; o.p = p; o.q = q; } it.f = o.f; it.p = o.p; }
       return o;
     });
-    return { type: 'state', t: s.t - DT * (1 - k), seed, biome: s.biome, left: s.left, solo: s.solo, goal: s.goal, msg: s.msgT > 0 ? s.msg : '', driver: s.driver, swapIn: s.swapIn, over: s.over, pot: s.pot, cool: s.cool, table: s.table, rack: s.rack, sold: s.sold, route: s.route, way: s.way, cops: s.cops, bust: s.bust, fork: s.fork, want: s.want, killed: s.killed, hid: s.hid, camp: !!s.camp, slide: s.slide, doors: s.doors, radio: s.radio, vent: s.vent, smoke: s.smoke, trouble: s.trouble, rope: s.rope, jobs: s.jobs, scanT: s.scanT, wild: s.wild, chapter: s.chapter, pure: s.pure, recipe: s.recipe, stock: s.stock, panel: s.panel, fumes: s.fumes, heat: s.heat, insp: cop(), raid: s.raid && { ...s.raid, checks: s.checks() }, call: s.call, deal: s.deal, crates: s.crates, hose: s.hose, fuel: s.fuel, can: s.can, own: s.own, stop: s.stop, bonus: s.bonus, trip: s.trip, rush: s.rush, chase: s.chase, fuse: s.fuse, progress: s.progress,
+    return { type: 'state', feat: s.feat, go: s.go, alarm: s.alarm, calm, t: s.t - DT * (1 - k), seed, biome: s.biome, left: s.left, solo: s.solo, goal: s.goal, msg: s.msgT > 0 ? s.msg : '', driver: s.driver, swapIn: s.swapIn, over: s.over, pot: s.pot, cool: s.cool, table: s.table, rack: s.rack, sold: s.sold, route: s.route, way: s.way, cops: s.cops, bust: s.bust, fork: s.fork, want: s.want, killed: s.killed, hid: s.hid, camp: !!s.camp, slide: s.slide, doors: s.doors, radio: s.radio, vent: s.vent, smoke: s.smoke, trouble: s.trouble, rope: s.rope, jobs: s.jobs, scanT: s.scanT, wild: s.wild, chapter: s.chapter, pure: s.pure, recipe: s.recipe, stock: s.stock, panel: s.panel, fumes: s.fumes, heat: s.heat, insp: cop(), raid: s.raid && { ...s.raid, checks: s.checks() }, call: s.call, deal: s.deal, crates: s.crates, hose: s.hose, fuel: s.fuel, can: s.can, own: s.own, stop: s.stop, bonus: s.bonus, trip: s.trip, rush: s.rush, chase: s.chase, fuse: s.fuse, progress: s.progress,
       rv: { ...rv, ...pose }, items, players: everyone().map(strip), props: props.filter((o) => o.body && !o.off && (all || o.awake > 0)).map((o) => ({ i: o.i, kind: o.kind, p: lerp3(o.p0, o.p, k), q: blendQ(o.q0, o.q, k)})), gone: props.filter((o) => !o.body || o.off).map((o) => o.i) };
   };
   // what a player says about themselves
@@ -794,7 +807,7 @@ export function createSim(R, people, seed = Math.floor(Math.random() * 1e9), wan
   };
   s.leave = (id) => { const i = players.findIndex((p) => p.id === id); if (i < 0) return; if (s.hose?.by === id) s.hose = null; if (s.rope?.by === id) s.rope = null; release(players[i]); world.removeRigidBody(players[i].body); players.splice(i, 1); if (s.driver === id) { s.driver = -1; swap(); } else jobs(); };
   s.free = () => { car.free?.(); world.free(); };
-  s.land = land; s.lib = { bust: (x) => { s.raid ||= { left: 0, look: LOOK - 5, bad: [] }; bust(x || 'Stove off'); }, boss, toRV, fromRV, worldOf, rvBody, props, upright, swap, make, knock, cars, mate };
-  if (!s.solo) swap(); else say(`${biome.name}. You cook first, then you drive!`, 5); s.swapIn = s.solo ? SWAP + 15 : SWAP2 + 10;
+  s.land = land; s.lib = { alarm, bust: (x) => { s.raid ||= { left: 0, look: LOOK - 5, bad: [] }; bust(x || 'Stove off'); }, boss, toRV, fromRV, worldOf, rvBody, props, upright, swap, make, knock, cars, mate };
+  if (!s.solo) swap(); else say(trip === 1 ? 'Ray waits. Cook the first batch in peace' : 'Ray drives off when the first batch is cooking', 5); s.swapIn = s.solo ? SWAP + 15 : SWAP2 + 10;
   return s;
 }

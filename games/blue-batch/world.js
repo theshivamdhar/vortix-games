@@ -139,18 +139,19 @@ export function makeWorld(seed, wanted) {
   // which part of the road is closest to a point: s metres along it, n metres to its right
   const B = 40, buckets = new Map();
   all.forEach((p, i) => { const k = `${Math.floor(p.x / B)},${Math.floor(p.z / B)}`; buckets.has(k) ? buckets.get(k).push(i) : buckets.set(k, [i]); });
-  const nearest = (px, pz) => {
+  const nearest = (px, pz, keep) => { // keep: where the two roads cross, stay on the one you are on
+    const other = (p) => (keep && p.r !== world.route && p.s > FORK + 60 && p.s < JOIN - 30 ? 196 : 0);
     const ci = Math.floor(px / B), cj = Math.floor(pz / B);
     let best = 1e18, at0 = -1;
     for (let ring = 0; ring < 6; ring++) {
       if (at0 >= 0 && (ring - 1) * B > Math.sqrt(best)) break;
       for (let i = -ring; i <= ring; i++) for (let j = -ring; j <= ring; j++) {
         if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
-        for (const k of buckets.get(`${ci + i},${cj + j}`) || []) { const d = (all[k].x - px) ** 2 + (all[k].z - pz) ** 2; if (d < best) { best = d; at0 = k; } }
+        for (const k of buckets.get(`${ci + i},${cj + j}`) || []) { const d = (all[k].x - px) ** 2 + (all[k].z - pz) ** 2 + other(all[k]); if (d < best) { best = d; at0 = k; } }
       }
     }
     if (at0 < 0) return { s: 0, n: 1e4, d: 1e4, y: 0, r: 0 };
-    const p = all[at0], unit = p.r ? UNIT2 : STEP, along = (px - p.x) * Math.sin(p.h) - (pz - p.z) * Math.cos(p.h), s = p.s + (clamp(along, -unit, unit) / unit) * STEP, q = at(s, p.r);
+    best = Math.max(0, best - other(all[at0])); const p = all[at0], unit = p.r ? UNIT2 : STEP, along = (px - p.x) * Math.sin(p.h) - (pz - p.z) * Math.cos(p.h), s = p.s + (clamp(along, -unit, unit) / unit) * STEP, q = at(s, p.r);
     const n = (px - q.x) * Math.cos(q.h) + (pz - q.z) * Math.sin(q.h);
     return { s, n, d: Math.max(Math.abs(n), Math.sqrt(best) - unit), y: q.y, r: p.r };
   };

@@ -21,9 +21,9 @@ export const round = (w, h, d, r = 0.04) => shape(`r${w},${h},${d},${r}`, () => 
 const asMat = (m) => (m.isMaterial || Array.isArray(m) ? m : mat(m));
 export const add = (geometry, m, x, y, z, parent, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geometry, asMat(m)); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; parent?.add(o); return o; };
 export const box = (w, h, d, m, x, y, z, parent, r = 0.03) => add(r ? round(w, h, d, r) : shape(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), m, x, y, z, parent);
-export const tube = (r, h, m, x, y, z, parent, top = r, rx = 0, rz = 0, n = 20) => add(shape(`t${r},${h},${top},${n}`, () => new THREE.CylinderGeometry(top, r, h, n)), m, x, y, z, parent, rx, 0, rz);
-export const ball = (r, m, x, y, z, parent) => add(shape(`s${r}`, () => new THREE.SphereGeometry(r, 20, 14)), m, x, y, z, parent);
-export const ring = (r, t, m, x, y, z, parent, rx = 0, ry = 0) => add(shape(`o${r},${t}`, () => new THREE.TorusGeometry(r, t, 12, 30)), m, x, y, z, parent, rx, ry);
+export const tube = (r, h, m, x, y, z, parent, top = r, rx = 0, rz = 0, n = Math.max(r, top) < 0.02 ? 8 : Math.max(r, top) < 0.06 ? 12 : 20) => add(shape(`t${r},${h},${top},${n}`, () => new THREE.CylinderGeometry(top, r, h, n)), m, x, y, z, parent, rx, 0, rz);
+export const ball = (r, m, x, y, z, parent) => add(shape(`s${r}`, () => new THREE.SphereGeometry(r, r < 0.035 ? 9 : r < 0.1 ? 14 : 20, r < 0.035 ? 6 : r < 0.1 ? 10 : 14)), m, x, y, z, parent);
+export const ring = (r, t, m, x, y, z, parent, rx = 0, ry = 0) => add(shape(`o${r},${t}`, () => new THREE.TorusGeometry(r, t, t < 0.02 ? 6 : t < 0.05 ? 9 : 12, r < 0.09 ? 16 : 28)), m, x, y, z, parent, rx, ry);
 export const group = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent?.add(g); return g; };
 export function drawn(w, h, paint, repeat) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), w, h);

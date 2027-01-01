@@ -168,7 +168,7 @@ export function eyes(me, rv, camera, time) {
   // the head tilts along with the RV, and turns level again softly when you step out
   const flat = camera.quaternion.clone(), turnBy = heading(rv);
   // your head is pressed back, forward and sideways when the RV pulls, brakes and turns
-  if (me.f) { const k = 1; me.lean = me.lean || [0, 0]; me.lean[0] += (Math.max(-6, Math.min(6, rv.a[0])) - me.lean[0]) * 0.08; me.lean[1] += (Math.max(-6, Math.min(6, rv.a[2])) - me.lean[1]) * 0.08; e.set(me.lean[1] * 0.0035 * k, 0, me.lean[0] * 0.007 * k); camera.quaternion.premultiply(level.setFromEuler(e)); }
+  if (me.f) { const k = 1; me.lean = me.lean || [0, 0]; me.lean[0] += (Math.max(-6, Math.min(6, rv.a[0])) - me.lean[0]) * 0.08; me.lean[1] += (Math.max(-6, Math.min(6, rv.a[2])) - me.lean[1]) * 0.08; e.set(me.lean[1] * 0.006 * k, 0, me.lean[0] * 0.011 * k); camera.quaternion.premultiply(level.setFromEuler(e)); }
   if (me.f) { flat.premultiply(level.setFromAxisAngle(UP, turnBy)); camera.quaternion.premultiply(q.fromArray(rv.q)); a.fromArray(p).applyQuaternion(q); camera.position.set(a.x + rv.p[0], a.y + rv.p[1], a.z + rv.p[2]); }
   else { camera.position.set(...p); if (me.tilt > 0.01) camera.quaternion.premultiply(level.setFromAxisAngle(UP, -turnBy)).premultiply(q.fromArray(rv.q)); }
   if (me.tilt < 0.99) camera.quaternion.copy(flat.slerp(camera.quaternion, me.tilt));

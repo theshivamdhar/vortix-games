@@ -12,7 +12,7 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-<div id="haze"></div><div id="maskv"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="mg" cx=".5" cy=".4" r=".75"><stop offset=".55" stop-color="#1c2026"/><stop offset="1" stop-color="#050608"/></radialGradient><radialGradient id="fg" cx=".5" cy=".45" r=".6"><stop offset=".68" stop-color="#cfe8ee" stop-opacity="0"/><stop offset="1" stop-color="#cfe8ee" stop-opacity=".42"/></radialGradient></defs><path id="fog" fill="url(#fg)" d="M120 90H1480V760H120Z"/><path fill="url(#mg)" fill-rule="evenodd" d="M-400-300H2000V1200H-400ZM430 70C170 70 90 210 90 400S190 745 440 745C610 745 720 700 760 590Q800 520 840 590C880 700 990 745 1160 745 1410 745 1510 590 1510 400S1430 70 1170 70C1000 70 900 78 800 78S600 70 430 70Z"/><path fill="none" stroke="#454d58" stroke-width="16" d="M430 70C170 70 90 210 90 400S190 745 440 745C610 745 720 700 760 590Q800 520 840 590C880 700 990 745 1160 745 1410 745 1510 590 1510 400S1430 70 1170 70C1000 70 900 78 800 78S600 70 430 70Z"/><g fill="none" stroke="#ffffff" stroke-opacity=".13" stroke-width="12" stroke-linecap="round"><path d="M170 250Q220 140 350 120M1240 120Q1370 140 1430 250"/></g><g><ellipse cx="560" cy="880" rx="150" ry="120" fill="#1d6f92"/><ellipse cx="560" cy="862" rx="112" ry="84" fill="#0d1216"/><ellipse cx="1040" cy="880" rx="150" ry="120" fill="#1d6f92"/><ellipse cx="1040" cy="862" rx="112" ry="84" fill="#0d1216"/></g></svg></div><div id="frame"></div><div id="dark"></div><div id="fade"></div><div id="stun"></div>
+<div id="haze"></div><div id="maskv"><svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="mg" cx=".5" cy=".4" r=".75"><stop offset=".55" stop-color="#1c2026"/><stop offset="1" stop-color="#050608"/></radialGradient><radialGradient id="fg" cx=".5" cy=".45" r=".6"><stop offset=".68" stop-color="#cfe8ee" stop-opacity="0"/><stop offset="1" stop-color="#cfe8ee" stop-opacity=".2"/></radialGradient></defs><path id="fog" fill="url(#fg)" d="M120 90H1480V760H120Z"/><path fill="url(#mg)" fill-rule="evenodd" d="M-400-300H2000V1200H-400ZM430 70C170 70 90 210 90 400S190 745 440 745C610 745 720 700 760 590Q800 520 840 590C880 700 990 745 1160 745 1410 745 1510 590 1510 400S1430 70 1170 70C1000 70 900 78 800 78S600 70 430 70Z"/><path fill="none" stroke="#454d58" stroke-width="16" d="M430 70C170 70 90 210 90 400S190 745 440 745C610 745 720 700 760 590Q800 520 840 590C880 700 990 745 1160 745 1410 745 1510 590 1510 400S1430 70 1170 70C1000 70 900 78 800 78S600 70 430 70Z"/><g fill="none" stroke="#ffffff" stroke-opacity=".13" stroke-width="12" stroke-linecap="round"><path d="M170 250Q220 140 350 120M1240 120Q1370 140 1430 250"/></g><g><ellipse cx="560" cy="880" rx="150" ry="120" fill="#1d6f92"/><ellipse cx="560" cy="862" rx="112" ry="84" fill="#0d1216"/><ellipse cx="1040" cy="880" rx="150" ry="120" fill="#1d6f92"/><ellipse cx="1040" cy="862" rx="112" ry="84" fill="#0d1216"/></g></svg></div><div id="frame"></div><div id="dark"></div><div id="fade"></div><div id="stun"></div>
 <div id="hud" hidden>
   <div id="top">
     <div class="chip" id="bags"><span>BAGS</span><b id="boxes"></b></div>
@@ -26,7 +26,9 @@
     <div class="line meter" id="heat"><span>POLICE</span><i><u id="heatB"></u></i></div>
     <b id="own"></b><b id="fast"></b><b id="tips"></b>
   </div>
+  <ol id="plan"></ol>
   <ul id="crewJobs" hidden></ul>
+  <div id="alarm" hidden><b id="alarmT"></b><span id="alarmS"></span></div>
   <div id="turn" hidden><b id="turnA"></b><span id="turnB"></span></div>
   <div id="job" hidden><span id="jobT"></span><i id="jobB"></i></div>
   <div id="raid" hidden><h4 id="raidT"></h4><ul id="raidL"></ul></div>
@@ -40,12 +42,12 @@
   <div id="cross"></div><div id="ring" hidden></div>
   <div id="prompt" hidden><kbd id="pKey"></kbd><span id="pText"></span></div>
   <div id="held"></div>
-  <div id="lab" hidden><div id="mix"></div><div class="g" id="tempG"><span>HEAT</span><i><u></u></i></div><div class="g" id="psiG"><span>PRESSURE</span><i><u></u></i></div><div class="g" id="fumG"><span>FUMES</span><i><u></u></i></div></div>
+  <div id="lab" hidden><div id="steps"><b><i>1</i>MIX</b><b><i>2</i>COOK</b><b><i>3</i>FREEZE</b><b><i>4</i>SMASH</b><b><i>5</i>HIDE</b></div><div id="mix"></div><div class="g" id="tempG"><span>HEAT</span><i><u></u></i></div><div class="g" id="psiG"><span>PRESSURE</span><i><u></u></i></div><div class="g" id="fumG"><span>FUMES</span><i><u></u></i></div></div>
   <div id="dash" hidden><div id="speed"><b id="kmh"></b><span>km/h</span></div><div id="shifter"><div id="gears"></div><i id="rpm"><u></u></i><span id="gearT"></span></div></div>
   <canvas id="mini" width="420" height="340" hidden></canvas>
   <div id="song"></div>
   <div id="help" hidden></div>
-  <div id="intro" hidden><span id="introN"></span><h2 id="introT"></h2><p id="introP"></p><b id="introG"></b></div>
+  <div id="intro" hidden><span id="introN"></span><h2 id="introT"></h2><p id="introP"></p><b id="introG"></b><ul id="introL"></ul></div>
   <div id="phone" hidden><header><b id="phT"></b><span id="phS"></span></header><div id="phG"></div><h4>CREW</h4><ul id="phC"></ul><h4>KEYS</h4><p id="phK"></p></div>
   <div id="pad"><i></i></div><div id="wheel"><i></i><span>◀</span><span>▶</span></div><button id="bGas">GAS</button><button id="bBrake">BRAKE</button><button id="bHorn">HORN</button><button id="bUse">USE</button><button id="bAct">THROW</button><button id="bJump">JUMP</button><button id="bPause" aria-label="Pause">II</button><button id="bPhone" aria-label="Phone">INFO</button><button id="bCam" aria-label="Camera">CAM</button><button id="vBtn2" aria-label="Voice chat" hidden>MIC</button>
 </div>
@@ -54,19 +56,20 @@
   <aside>
     <h1 class="logo"><img src="favicon.svg" alt="" width="64" height="64"><span><b>BLUE</b><b>BATCH</b></span></h1>
     <nav id="tabs"><button data-t="play">Play</button><button data-t="story">Chapters</button><button data-t="look">Character</button><button data-t="garage">Crew RV</button><button data-t="me">Record</button><button data-t="set">Settings</button></nav>
-    <footer><button class="full">Full screen</button></footer>
+    
   </aside>
   <div id="board">
-    <section id="t-play"><div id="nowT"></div><div id="go"><button class="main" id="solo">Play solo</button><div class="with"><h3>With friends</h3><button class="main alt" id="host">Create a room</button><form id="joinForm"><input id="code" maxlength="5" placeholder="ROOM CODE" autocomplete="off" aria-label="Room code"><button class="main dim">Join</button></form></div></div><p id="note"></p></section>
+    <section id="t-play"><div id="nowT"></div><div id="go"><button class="main" id="solo">Play solo</button><div class="with"><h3>With friends</h3><button class="main alt" id="host">Create a room</button><form id="joinForm"><input id="code" maxlength="5" placeholder="ROOM CODE" autocomplete="off" aria-label="Room code"><button class="main dim">Join</button></form></div></div><p id="note"></p><p class="tip" id="iosTip" hidden>iPhone: tap Share, then "Add to Home Screen". Opened from there, the game fills the whole screen.</p></section>
     <section id="t-story" hidden><ol id="chapters"></ol><div id="brief"></div><button class="main" id="playCh">Play this chapter</button></section>
     <section id="t-look" hidden><label class="field">Name <input id="name" maxlength="10" placeholder="Your name" autocomplete="off"></label><div id="wardrobe"></div><button class="main alt" id="buyLook" hidden></button></section>
     <section id="t-garage" hidden><p class="why"><b id="starsT"></b>Parts cost stars, never your money. Every trip gives 1 to 3 stars. With friends, the RV gets the best part anybody in the room owns.</p><div class="garage"></div></section>
     <section id="t-me" hidden><div id="stats"></div></section>
-    <section id="t-set" hidden><div id="settings"><label>Mouse or finger speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="music" type="range" min="0" max="1" step="0.05"></label><label>Graphics <select id="gfx"><option value="auto">Automatic</option><option value="high">Best</option><option value="fast">Fast</option></select></label><label>Full screen <button class="full">Turn on</button></label></div><p class="tip" id="iosTip" hidden>On an iPhone: tap Share, then "Add to Home Screen". Opened from there, the game fills the whole screen.</p></section>
+    <section id="t-set" hidden><div id="settings"><label>Mouse or finger speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="music" type="range" min="0" max="1" step="0.05"></label><label>Graphics <select id="gfx"><option value="auto">Automatic</option><option value="high">Best</option><option value="fast">Fast</option></select></label><label>Full screen <button class="full">Turn on</button></label></div></section>
   </div>
   <div id="plate"><b id="plN"></b><span id="plR"></span><i><u id="plB"></u></i><div><em id="plM"></em><em id="plP"></em></div></div>
 </div>
 <div id="stage"></div>
+<button class="full" id="bFull"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path class="in" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="out" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
 <div id="turnIt"><img src="favicon.svg" alt="" width="72" height="72"><b>Turn your phone</b><p>Blue Batch is played sideways.</p></div>
 <div id="lobby" class="panel" hidden><p>Tell your friends this code</p><h2 id="roomCode"></h2><ul id="players"></ul><p id="crewRV"></p><button class="main dim" id="vBtn">Voice chat: off (click to talk)</button><button class="main" id="start">Start the trip</button><p id="wait">Waiting for the owner to start…</p></div>
 <div id="pause" class="panel" hidden><h2>PAUSED</h2><button class="main" id="resume">Back to the game</button><button class="main dim" id="quit">Leave the trip</button></div>

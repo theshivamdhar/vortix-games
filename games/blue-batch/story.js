@@ -3,7 +3,7 @@
 // calls: [metres along the way, who phones, what they say]
 export const PEOPLE = { doc: ['Doc Pike', '#7dd3fc'], okra: ['Mama Okra', '#f9a8d4'], ray: ['Cousin Ray', '#fde047'], plum: ['Inspector Plum', '#fca5a5'], prune: ['Inspector Prune', '#fca5a5'], quince: ['Inspector Quince', '#fca5a5'], swat: ['Police', '#fca5a5'], dent: ['The Dentists', '#c4b5fd'], bones: ['Bones', '#fdba74'] };
 export const STORY = [
-  { name: 'First Cook', map: 'desert', boxes: 4, pure: 0, stock: 3, heat: 0, text: 'Doc Pike lost his job, his house and his patience. He still has a recipe, and an RV. Cook the first bags of Blue and bring them to Mama Okra.', calls: [[15, 'doc', 'Follow the recipe on the board, in the right order. Precision is respect.'], [330, 'okra', 'New cooks, hm? Show me what you have. I test everything.'], [1500, 'doc', 'Keep the panel shut when somebody looks. Always.']] },
+  { name: 'First Cook', map: 'desert', boxes: 4, pure: 0, stock: 3, heat: 0, text: 'Doc Pike lost his job, his house and his patience. He still has a recipe, and an RV. Cook the first bags of Blue and bring them to Mama Okra.', calls: [[15, 'doc', 'Follow the recipe on the board, in the right order. Precision is respect.'], [330, 'okra', 'New cooks, hm? Show me what you have. I test everything.'], [1500, 'doc', 'Almost there. Breathe. We are businessmen now.']] },
   { name: 'Word Gets Around', map: 'forest', boxes: 4, pure: 70, stock: 3, heat: 10, text: 'People talk about the blue stuff. Mama Okra wants more, and she wants it better. The first patrol cars are out.', calls: [[20, 'okra', 'My customers liked it. 70 percent pure, or we have a problem.'], [420, 'ray', 'I saw a patrol car. Just saying. I am calm. Are you calm?'], [1480, 'plum', 'This is Inspector Plum. If you smell something strange, call me.']] },
   { name: 'The Purity Test', map: 'canyon', boxes: 4, pure: 88, stock: 3, heat: 15, text: 'Somebody copies the recipe and sells green rubbish. Mama Okra only believes a clean test: 88 percent, or no deal.', calls: [[20, 'doc', 'Stir evenly. Weigh exactly. Never let it get too hot. We are not amateurs.'], [820, 'okra', 'My chemist is with me. He never smiles.']] },
   { name: 'Dry Spell', map: 'night', boxes: 6, pure: 70, stock: 1, heat: 20, text: 'The suppliers are gone and the shelves are empty. But Bones waits at every fuel stop, with a red pickup full of crates. No questions.', calls: [[20, 'ray', 'We only have one batch left. ONE. Bones has more, look for his red pickup.'], [480, 'doc', 'Carry his crates into the RV. Without powder there is no science.']] },
@@ -14,6 +14,17 @@ export const STORY = [
 ];
 const FREE = { name: 'Open Road', boxes: 6, pure: 75, stock: 3, heat: 25, text: 'The story is told, the legend goes on. A new place each time, more bags each time.', calls: [[20, 'okra', 'You again! The same as always, but more.']] };
 export const chapter = (trip) => STORY[trip - 1] || { ...FREE, boxes: Math.min(10, 6 + Math.floor((trip - STORY.length) / 2) * 2), rivals: trip % 3 === 0, heat: 20 + ((trip * 17) % 40) };
+// Every chapter brings one or two new things, so that nobody has to learn the whole game at once. What was new stays in the game.
+export const NEWS = [
+  [['basics', 'Cook, pack, deal', 'Follow the numbers 1 to 5 painted in the kitchen.']],
+  [['police', 'Police checks', 'Stove off, bookshelf closed, sit down. Then they leave.'], ['slide', 'Falling rocks', 'On the mountain. Steer around them.']],
+  [['pressure', 'Pressure', 'Open the red valve before the pot blows its lid.'], ['trouble', 'Breakdowns', 'Stop, get out and fix it together.']],
+  [['supplies', 'Empty shelves', 'Carry crates from the red pickup at the fuel stop.'], ['mud', 'Deep mud', 'Pull the RV out with the winch.']],
+  [['chase', 'Car chases', 'Very suspicious? Then they do not ask, they chase.'], ['fumes', 'Fumes', 'Put a gas mask on when the air turns green.']],
+  [['rivals', 'The Dentists', 'Rivals in a black pickup. Lose them, or shoot back.'], ['vent', 'Blocked filter', 'Climb on the roof and pull it out.']],
+  [['rush', 'Rush orders', 'More bags, quickly, for extra money.'], ['fuse', 'Power cuts', 'Reset the fuses at the back.']],
+];
+export const newsOf = (trip) => NEWS[trip - 1] || [], featuresOf = (trip) => NEWS.slice(0, trip).flat().map((n) => n[0]);
 export const goalOf = (trip, n) => Math.min(12, chapter(trip).boxes + (n - 1) * 2);
 export const RANKS = [[0, 'Dishwasher'], [5000, 'Lab rat'], [15000, 'Cook'], [40000, 'Chemist'], [90000, 'Boss'], [200000, 'Blue King']];
 export const rankOf = (earned) => { let i = 0; while (RANKS[i + 1] && earned >= RANKS[i + 1][0]) i++; return { name: RANKS[i][1], next: RANKS[i + 1], from: RANKS[i][0], level: i + 1 }; };

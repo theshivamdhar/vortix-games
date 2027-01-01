@@ -55,8 +55,9 @@ export function targets(S, me) {
   else if (pot.stir) add('pot', kind ? 'Empty your hands to stir' : 'STIR the mix', 0.35, kind ? { info: true } : { mini: 'stir' });
   else add('pot', !pot.heat ? 'The stove is off. Turn the red knob' : pot.temp < 95 ? 'Heating up…' : `Cooking… ${Math.round(pot.cook * 100)}%`, 0.3, { info: true });
   add('knob', pot.heat ? 'Turn the stove OFF' : 'Turn the stove ON', 0.2);
+  const has = (f) => !S.feat || S.feat.includes(f);
   if (pot.psi > 0.12) add('valve', `Open the valve · pressure ${Math.round(pot.psi * 100)}%`, 0.22);
-  { const left = MASKS - S.players.filter((p) => p.mask).length; add('mask', me.mask ? 'Hang the gas mask back' : left > 0 ? `Put on a gas mask (${left} on the wall)` : 'No mask left', 0.3, { info: !me.mask && left < 1 }); }
+  if (has('fumes') || me.mask) { const left = MASKS - S.players.filter((p) => p.mask).length; add('mask', me.mask ? 'Hang the gas mask back' : left > 0 ? `Put on a gas mask (${left} on the wall)` : 'No mask left', 0.3, { info: !me.mask && left < 1 }); }
   const ready = S.cool.findIndex((c) => c && c.t >= 1), free = S.cool.findIndex((c) => !c), any = S.cool.some(Boolean);
   if (kind === 'tray') add('cooler', free < 0 ? 'The freezer is full' : 'Put the tray in the freezer', 0.42, { info: free < 0 });
   else if (ready >= 0 && !kind) add('cooler', 'Take the frozen slab', 0.42);
@@ -91,7 +92,7 @@ export function targets(S, me) {
     if (t.step === 0) { if (kind !== 'rope') add('hook', kind ? 'Empty your hands first' : S.rope ? 'Somebody has the rope' : 'Take the winch rope', 0.6, { info: !!kind || !!S.rope }); else if (S.land) list.push({ id: 'anchor', c: [S.land.mud.post[0], S.land.mud.post[1] + 1, S.land.mud.post[2]], r: 0.7, f: 0, text: 'Hook the rope to the post' }); }
     else { add('hook', 'Run the winch', 0.7, { hold: true }); add('push', 'PUSH!', 0.9, { hold: true }); }
   }
-  if (!S.raid && deal?.step === 'come') add('scan', S.wild ? 'Police radio: no police up here' : S.scanT > 0 ? `Police radio: quiet for ${Math.ceil(S.scanT)}s` : 'Listen to the police radio', 0.24, S.wild || S.scanT > 0 ? { info: true } : { mini: 'scan' });
+  if (has('police') && !S.raid && deal?.step === 'come') add('scan', S.wild ? 'Police radio: no police up here' : S.scanT > 0 ? `Police radio: quiet for ${Math.ceil(S.scanT)}s` : 'Listen to the police radio', 0.24, S.wild || S.scanT > 0 ? { info: true } : { mini: 'scan' });
   const pct = Math.round(S.fuel * 100);
   if (kind === 'nozzle') add('cap', !still ? 'Stop the RV first' : S.fuel >= 0.995 ? 'The tank is full' : `Fill the tank · ${pct}% · $1 each`, 0.45, { hold: still && S.fuel < 0.995, info: !still || S.fuel >= 0.995 });
   else if (kind === 'gas' && S.can && S.fuel < 0.9) add('cap', 'Pour in the fuel can', 0.4, { hold: true });
