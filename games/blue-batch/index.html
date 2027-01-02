@@ -6,7 +6,7 @@
 <title>Blue Batch: first-person co-op crime cooking</title>
 <meta name="description" content="Run a secret lab in an old RV with up to four friends. Mix, stir, watch the pressure, hide the bags from the police, climb the mountain trail and shake hands on the deal. Free in your browser.">
 <meta name="theme-color" content="#14100e"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Blue Batch">
-<link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="alternate icon" href="img/icon-32.png" type="image/png"><link rel="apple-touch-icon" href="img/icon-apple.png"><link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon.webp" type="image/webp"><link rel="alternate icon" href="img/icon-32.png" type="image/png"><link rel="apple-touch-icon" href="img/icon-apple.png"><link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="fonts/bungee.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -31,7 +31,7 @@
   <div id="alarm" hidden><b id="alarmT"></b><span id="alarmS"></span></div>
   <div id="turn" hidden><b id="turnA"></b><span id="turnB"></span></div>
   <div id="job" hidden><span id="jobT"></span><i id="jobB"></i></div>
-  <div id="raid" hidden><h4 id="raidT"></h4><ul id="raidL"></ul></div>
+  <div id="raid" hidden><h4 id="raidT"></h4><i id="sus"><u id="susB"></u></i><ul id="raidL"></ul></div>
   <div id="call" hidden><i id="callF"></i><div><b id="callW"></b><p id="callT"></p></div></div>
   <div id="todo"><span id="phase"></span><b id="goal"></b></div>
   <div id="maskChip" hidden></div>
@@ -49,12 +49,12 @@
   <div id="help" hidden></div>
   <div id="intro" hidden><span id="introN"></span><h2 id="introT"></h2><p id="introP"></p><b id="introG"></b><ul id="introL"></ul></div>
   <div id="phone" hidden><header><b id="phT"></b><span id="phS"></span></header><div id="phG"></div><h4>CREW</h4><ul id="phC"></ul><h4>KEYS</h4><p id="phK"></p></div>
-  <div id="pad"><i></i></div><div id="wheel"><i></i><span>◀</span><span>▶</span></div><button id="bGas">GAS</button><button id="bBrake">BRAKE</button><button id="bHorn">HORN</button><button id="bUse">USE</button><button id="bAct">THROW</button><button id="bJump">JUMP</button><button id="bPause" aria-label="Pause">II</button><button id="bPhone" aria-label="Phone">INFO</button><button id="bCam" aria-label="Camera">CAM</button><button id="vBtn2" aria-label="Voice chat" hidden>MIC</button>
+  <div id="pad"><i></i></div><div id="wheel"><i></i><span>◀</span><span>▶</span></div><button id="bGas">GAS</button><button id="bBrake">BRAKE</button><button id="bHorn">HORN</button><button id="bUse">USE</button><button id="bAct">THROW</button><button id="bJump">JUMP</button><button id="bPause" aria-label="Pause">II</button><button id="bPhone" aria-label="Phone">INFO</button><div id="gest" hidden><button>WAVE</button><button>THUMB</button><button>POINT</button></div><button id="bCam" aria-label="Camera">CAM</button><button id="vBtn2" aria-label="Voice chat" hidden>MIC</button>
 </div>
-<div id="load"><div class="logo"><img src="favicon.svg" alt="" width="64" height="64"><span><b>BLUE</b><b>BATCH</b></span></div><i><u></u></i><p>Warming up the RV</p></div>
+<div id="load"><div class="logo"><img src="img/logo.webp" alt="" width="64" height="64"><span><b>BLUE</b><b>BATCH</b></span></div><i><u></u></i><p>Warming up the RV</p></div>
 <div id="menu" hidden>
   <aside>
-    <h1 class="logo"><img src="favicon.svg" alt="" width="64" height="64"><span><b>BLUE</b><b>BATCH</b></span></h1>
+    <h1 class="logo"><img src="img/logo.webp" alt="" width="64" height="64"><span><b>BLUE</b><b>BATCH</b></span></h1>
     <nav id="tabs"><button data-t="play">Play</button><button data-t="story">Chapters</button><button data-t="look">Character</button><button data-t="garage">Crew RV</button><button data-t="me">Record</button><button data-t="set">Settings</button></nav>
     
   </aside>
@@ -64,13 +64,13 @@
     <section id="t-look" hidden><label class="field">Name <input id="name" maxlength="10" placeholder="Your name" autocomplete="off"></label><p class="hint">Somebody from the story</p><div id="cast"></div><p class="hint">Or mix your own</p><div id="wardrobe"></div><button class="main alt" id="buyLook" hidden></button></section>
     <section id="t-garage" hidden><p class="why"><b id="starsT"></b>Parts cost stars, never your money. Every trip gives 1 to 3 stars. With friends, the RV gets the best part anybody in the room owns.</p><div class="garage"></div></section>
     <section id="t-me" hidden><div id="stats"></div></section>
-    <section id="t-set" hidden><div id="settings"><label>Mouse or finger speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="music" type="range" min="0" max="1" step="0.05"></label><label>Graphics <select id="gfx"><option value="auto">Automatic</option><option value="high">Best</option><option value="fast">Fast</option></select></label><label>Full screen <button class="full">Turn on</button></label></div></section>
+    <section id="t-set" hidden><div id="settings"><label>Mouse or finger speed <input id="sense" type="range" min="0.3" max="2.5" step="0.1"></label><label>Sound <input id="volume" type="range" min="0" max="1" step="0.05"></label><label>Music <input id="music" type="range" min="0" max="1" step="0.05"></label><label>Graphics <select id="gfx"><option value="auto">Automatic</option><option value="high">Best</option><option value="fast">Fast</option></select></label><label>Full screen <button class="full">Turn on</button></label><p class="credit">Music: Kevin MacLeod (incompetech.com) and Josh Lim, "Outlaw Loops". Licensed under Creative Commons Attribution 4.0. <a href="CREDITS.md" target="_blank" rel="noopener">All credits</a></p></div></section>
   </div>
   <div id="plate"><b id="plN"></b><span id="plR"></span><i><u id="plB"></u></i><div><em id="plM"></em><em id="plP"></em></div></div>
 </div>
 <div id="stage"></div>
 <button class="full" id="bFull"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path class="in" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="out" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
-<div id="turnIt"><img src="favicon.svg" alt="" width="72" height="72"><b>Turn your phone</b><p>Blue Batch is played sideways.</p></div>
+<div id="turnIt"><img src="img/logo.webp" alt="" width="72" height="72"><b>Turn your phone</b><p>Blue Batch is played sideways.</p></div>
 <div id="lobby" class="panel" hidden><p>Tell your friends this code</p><h2 id="roomCode"></h2><ul id="players"></ul><p id="crewRV"></p><button class="main dim" id="vBtn">Voice chat: off (click to talk)</button><button class="main" id="start">Start the trip</button><p id="wait">Waiting for the owner to start…</p></div>
 <div id="hold" class="panel" hidden><h2>WAITING</h2><p>The owner of the room switched to another window. The game goes on when they are back.</p></div>
 <div id="pause" class="panel" hidden><h2>PAUSED</h2><button class="main" id="resume">Back to the game</button><button class="main dim" id="quit">Leave the trip</button></div>

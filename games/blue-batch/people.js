@@ -59,6 +59,7 @@ export function person(l, ghost) { // the face looks to -z. l.cop: a police unif
   if (face === 'old') { for (const s of [-1, 1]) { box(0.1, 0.012, 0.01, mat(shade(S, 0.72)), s * 0.1, EYE - 0.075, Z - 0.001, head, 0.003); box(0.012, 0.08, 0.01, mat(shade(S, 0.72)), s * 0.11, 0.11, Z - 0.001, head, 0.003).rotation.z = s * 0.3; } box(0.3, 0.05, 0.02, mat(shade(S, 0.86), { roughness: 0.9 }), 0, 0.03, Z + 0.004, head, 0.012); }
   if (face === 'calm') { const k = mat(0x8a8f98, STEEL); for (const s of [-1, 1]) { for (const y of [-0.055, 0.055]) box(0.13, 0.01, 0.012, k, s * 0.1, EYE + y, Z - 0.02, head, 0.003); for (const x of [-0.062, 0.062]) box(0.01, 0.116, 0.012, k, s * 0.1 + x, EYE, Z - 0.02, head, 0.003); box(0.008, 0.012, 0.23, k, s * 0.237, EYE + 0.03, -0.11, head, 0.003); } box(0.05, 0.01, 0.012, k, 0, EYE + 0.01, Z - 0.02, head, 0.003); }
   if (l?.beard) { box(0.2, 0.03, 0.03, hair, 0, 0.13, Z - 0.006, head, 0.01); box(0.17, 0.07, 0.04, hair, 0, 0.03, Z + 0.004, head, 0.02); for (const s of [-1, 1]) box(0.03, 0.12, 0.03, hair, s * 0.095, 0.08, Z + 0.002, head, 0.01); }
+  const lips = group(head, 0, 0.1, Z - 0.008); box(0.13, 0.085, 0.012, mat(0x3c0f14, { roughness: 0.7 }), 0, 0, 0, lips, 0.005); box(0.1, 0.02, 0.008, mat(0xffffff, { roughness: 0.35 }), 0, 0.026, -0.006, lips, 0.002); lips.userData.live = true; lips.visible = false; // only while talking
   const mask = group(head, 0, 0.095, -0.215); { gasMask(mask, 0.9); const k = mat(0x17191e, { roughness: 0.9 }); for (const y of [0.05, 0.2]) { for (const s of [-1, 1]) box(0.016, 0.035, 0.46, k, s * 0.238, y, 0.215, mask, 0.004); box(0.48, 0.035, 0.016, k, 0, y, 0.445, mask, 0.004); } } mask.userData.live = true; mask.visible = false;
   hat(cap, suit, group(head, 0, 0.365, 0));
   // arms and legs: two blocks each, with a block hand and a boot
@@ -73,11 +74,12 @@ export function person(l, ghost) { // the face looks to -z. l.cop: a police unif
     return { a, b, c, s };
   });
   const hand = group(torso, 0, 0.24, -0.46);
-  g.userData = { mask, pack, hips, torso, head, arms, legs, hand, lids, eyes: balls, wink: Math.random() * 4, drop: 0, lean: 0, was: 0, walk: 0, act: 0, swing: 0, t: Math.random() * 9, at: null, vf: 0, vs: 0, step: 0, look: [0, 0], lookT: 0 };
+  for (const o of [torso, head, ...arms.flatMap((q) => [q.a, q.b])]) o.userData.sv = [0, 0, 0]; // these swing a little past where they want to be
+  g.userData = { lips, down: 0, hurt: 0, duck: 0, vo: 0, acc: 0, mask, pack, hips, torso, head, arms, legs, hand, lids, eyes: balls, wink: Math.random() * 4, drop: 0, lean: 0, was: 0, walk: 0, act: 0, swing: 0, t: Math.random() * 9, at: null, vf: 0, vs: 0, step: 0, look: [0, 0], lookT: 0 };
   if (ghost) { const m = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); g.traverse((o) => { if (o.isMesh) { o.material = m; o.castShadow = true; } }); }
   g.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere.radius < 0.08 || o.geometry === half || o.geometry === disc) o.castShadow = false; } });
   const joints = [hips, torso, head, hand, pack, ...balls, ...arms.flatMap((q) => [q.a, q.b, q.h]), ...legs.flatMap((q) => [q.a, q.b, q.c])];
-  for (const j of joints) j.userData.live = true; for (const j of joints) if (j !== hand) bake(j); if (!ghost) { bake(mask); bake(lids); }
+  for (const j of joints) j.userData.live = true; for (const j of joints) if (j !== hand) bake(j); if (!ghost) { bake(mask); bake(lids); bake(lips); }
   return g;
 }
 
@@ -87,11 +89,13 @@ const GEST = {
   give: (i) => [[1.3, 0, i ? -0.2 : 0.2], [0.15], 0.5], take: (i) => [[1.15, 0, i ? -0.16 : 0.16], [0.35], 0.5], offer: (i) => i && [[1.0, 0, -0.18], [0.32], 0.1], shake: (i, t, b) => i && [[1.12 + (b > 1.1 && b < 3.1 ? Math.sin(b * 12) * 0.16 : 0), 0, -0.2], [0.26], 0.8],
   arms: (i) => [[0.72, 0, i ? -0.72 : 0.72], [1.45], 0.6], think: (i, t) => (i ? [[1.0, 0, -0.45], [1.95 + Math.sin(t * 2) * 0.05], 1] : [[0.6, 0, 0.65], [1.4], 0.6]), no: (i) => [[0.55, 0, (i ? 1 : -1) * 0.7], [1.0], 0.2], up: (i, t) => [[2.75, 0, (i ? 1 : -1) * (0.22 + Math.sin(t * 9) * 0.03)], [0.25], 0],
 };
-const to = (o, k, x, y = 0, z = 0) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.y += (y - o.rotation.y) * k; o.rotation.z += (z - o.rotation.z) * k; };
+// most joints follow smoothly; the upper body hangs on springs, so every stop, turn and gesture has a little weight
+let H = 1 / 60; const AX = ['x', 'y', 'z'];
+const to = (o, k, x, y = 0, z = 0) => { const s = o.userData.sv; if (s) { const t = [x, y, z], n = H > 0.02 ? 2 : 1, h = H / n; for (let j = 0; j < n; j++) for (let i = 0; i < 3; i++) { s[i] += ((t[i] - o.rotation[AX[i]]) * 230 - s[i] * 20) * h; o.rotation[AX[i]] += s[i] * h; } return; } o.rotation.x += (x - o.rotation.x) * k; o.rotation.y += (y - o.rotation.y) * k; o.rotation.z += (z - o.rotation.z) * k; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // bend hip and knee so that the foot comes to a place: f metres forward, d metres below the hip, o metres outward
 function reach(l, k, f, d, o, toe) { const r = clamp(Math.hypot(f, d), 0.2, L1 + L2 - 0.004), knee = Math.PI - Math.acos(clamp((L1 * L1 + L2 * L2 - r * r) / (2 * L1 * L2), -1, 1)), a = Math.atan2(f, d) + Math.acos(clamp((L1 * L1 + r * r - L2 * L2) / (2 * L1 * r), -1, 1)); to(l.a, k, a, 0, Math.atan2(o, d)); to(l.b, k, -knee); to(l.c, k, knee - a + toe, 0, -Math.atan2(o, d)); }
-export function pose(g, p, dt, { seat, hold, work, steer = 0, gest, beat = 0, lift = 0, face, aim } = {}) { gest ||= p.gest;
+export function pose(g, p, dt, { seat, hold, work, steer = 0, gest, beat = 0, lift = 0, face, aim, talk, duck, load } = {}) { gest ||= p.gest; H = Math.min(dt, 0.04);
   const u = g.userData, k = 1 - Math.exp(-dt * 15), t = (u.t += dt), { hips, torso, head, arms, legs } = u;
   // which way the feet go, seen from the body itself: forward, backward and sideways are all different steps
   const pos = g.position, yaw = g.rotation.y; if (u.at && dt > 0 && u.at.p === g.parent && Math.hypot(pos.x - u.at.x, pos.z - u.at.z) < 1) { const dx = (pos.x - u.at.x) / dt, dz = (pos.z - u.at.z) / dt, s = Math.sin(yaw), c = Math.cos(yaw), q = 1 - Math.exp(-dt * 12); u.vf += (-dx * s - dz * c - u.vf) * q; u.vs += (dx * c - dz * s - u.vs) * q; } else u.vf = u.vs = 0; u.at = { x: pos.x, z: pos.z, p: g.parent };
@@ -100,13 +104,15 @@ export function pose(g, p, dt, { seat, hold, work, steer = 0, gest, beat = 0, li
   const amp = Math.min(1, sp / 1.6), runs = clamp((sp - 3) / 2.4, 0, 1), beatHz = sp > 0.15 ? 0.95 + sp * 0.36 : 1.6 * u.step; u.walk = (u.walk + beatHz * dt * 6.2832) % 6.2832e3;
   const w = u.walk, s = Math.sin(w), stand = 0.6 - runs * 0.2, stride = clamp((sp * stand) / Math.max(0.6, beatHz) / 2, 0, 0.4), dirF = sp > 0.1 ? vf / (sp || 1) : 1, dirS = sp > 0.1 ? vs / (sp || 1) : 0;
   if (p.act !== u.act) { u.act = p.act; u.swing = 1; } u.swing = Math.max(0, u.swing - dt * 3); const hit = Math.sin(u.swing ** 1.4 * Math.PI);
-  u.mask.visible = !!p.mask; if ((u.wink -= dt) < 0) u.wink = 1.6 + Math.random() * 3.4; u.lids.visible = u.wink < 0.11 || p.stun > 0.3 || !!p.dead; u.kick = Math.max(0, (u.kick || 0) - dt * 6);
+  u.mask.visible = !!p.mask; if ((u.wink -= dt) < 0) u.wink = 1.6 + Math.random() * 3.4; u.lids.visible = u.wink < 0.11 || p.stun > 0.3 || !!p.dead; u.kick = Math.max(0, (u.kick || 0) - dt * 6); u.lips.visible = !!(talk ?? p.say) && !p.mask && !(p.stun > 0); if (u.lips.visible) u.lips.scale.y = 0.25 + Math.abs(Math.sin(t * 14) * 0.6 + Math.sin(t * 8.3) * 0.5); u.duck += ((duck ? 1 : 0) - u.duck) * Math.min(1, dt * 9); u.acc += ((vf - u.vo) / Math.max(dt, 0.004) - u.acc) * Math.min(1, dt * 9); u.vo = vf; const rush = clamp(u.acc, -14, 14) * 0.012; if (u.hurt) { const r = u.hurt; u.hurt = 0; torso.userData.sv[0] += 9 * r; torso.userData.sv[1] += (Math.random() - 0.5) * 16 * r; head.userData.sv[0] += 11 * r; for (const l of arms) l.a.userData.sv[2] += l.s * 9 * r; }
   { const q = u.hand.position, a = aim && !(p.stun > 0) ? 1 : 0, pit = p.pitch || 0; q.y += (0.24 + a * (0.27 + Math.sin(pit) * 0.55) - q.y) * k; q.z += (-0.46 - a * (0.2 - u.kick * 0.09) - q.z) * k; q.x += (a * 0.1 - q.x) * k; u.hand.rotation.x += ((a ? pit * 0.8 + u.kick * 0.25 : 0) - u.hand.rotation.x) * k; }
   if ((u.lookT -= dt) < 0) { u.lookT = 0.6 + Math.random() * 2.4; u.look = Math.random() < 0.5 ? [0, 0] : [(Math.random() - 0.5) * 0.028, (Math.random() - 0.5) * 0.012]; } for (const e of u.eyes) { e.position.x += ((e === u.eyes[0] ? -0.095 : 0.095) + u.look[0] - e.position.x) * Math.min(1, dt * 18) * 0.6; e.position.y += (u.look[1] - e.position.y) * Math.min(1, dt * 18); }
   if (u.air && !p.air) u.drop = 1; u.air = p.air; u.drop = Math.max(0, u.drop - dt * 3.6); const land = Math.sin(u.drop * Math.PI);
   let y = HIP - 0.018 - amp * 0.022 - land * 0.15 + Math.sin(t * 1.9) * 0.004, lean = -clamp(vf, -3, 6) * 0.03 * amp - runs * 0.1;
   const G = (i) => gest && GEST[gest]?.(i, t, beat);
-  if (p.stun > 0) {
+  if (!(p.stun > 0) && u.down) { u.down = 0; hips.position.z = 0; } if (p.stun > 0) {
+    u.down += dt; const go = Math.min(1, u.down / 0.42), hop = u.down > 0.42 ? Math.abs(Math.sin((u.down - 0.42) * 9)) * Math.exp(-(u.down - 0.42) * 6) : 0; if (u.down < 0.9 || p.dead) { // thrown off the feet: backwards, arms in the air, one bounce, then still
+      hips.rotation.set(1.5 * go * go - hop * 0.12, 0, Math.sin(go * 3) * 0.14); hips.position.y = HIP + (0.19 - HIP) * go ** 1.7 + Math.sin(go * Math.PI) * 0.16 + hop * 0.13; hips.position.z = go * 0.55; to(torso, k, -0.25 * (1 - go) + hop * 0.3); to(head, k, -0.5 * (1 - go) + 0.12, 0.35 * go); arms.forEach((l) => { to(l.a, k, 1.9 + go * 0.7 - hop, 0, l.s * (0.5 + go * 0.75)); to(l.b, k, 0.5 - go * 0.3); }); legs.forEach((l, i) => { to(l.a, k, (1 - go) * (i ? 1.3 : 0.8) + hop * 0.4 + 0.06, 0, l.s * 0.16); to(l.b, k, -(1 - go) * 0.9 - hop * 0.5 - (i ? 0.35 : 0.04)); to(l.c, k, -0.3); }); return; }
     const f = p.dead ? 0 : Math.sin(t * 15) * Math.min(1, p.stun); y = 0.17 + (p.stun > 1 ? 0.25 : 0); to(hips, k, 1.42, 0, f * 0.08); to(torso, k, 0.14, f * 0.1); to(head, k, 0.3, f * 0.3);
     arms.forEach((l, i) => { to(l.a, k, 2.2 + f * 0.6 * (i ? 1 : -1), 0, (i ? 1 : -1) * 0.8); to(l.b, k, 0.7); }); legs.forEach((l, i) => { to(l.a, k, 0.3 + f * 0.5 * (i ? 1 : -1), 0, (i ? 1 : -1) * 0.15); to(l.b, k, -0.8); to(l.c, k, 0); });
   } else if (seat) {
@@ -116,8 +122,8 @@ export function pose(g, p, dt, { seat, hold, work, steer = 0, gest, beat = 0, li
     legs.forEach((l, i) => { to(l.a, k, 1.46, 0, (i ? 1 : -1) * 0.09); to(l.b, k, -1.2 - (seat !== 'crew' && i ? Math.sin(t * 0.8) * 0.05 : 0)); to(l.c, k, -0.1); });
   } else {
     // the weight goes from foot to foot; hips and shoulders turn against each other
-    y += (Math.abs(Math.cos(w)) - 0.5) * (0.028 + runs * 0.035) * amp; hips.position.x += (s * 0.018 * amp + Math.sin(t * 0.55) * 0.012 * (1 - amp) - hips.position.x) * k;
-    to(hips, k, lean + (work ? -0.14 : 0) - land * 0.18, s * 0.1 * amp * dirF, u.lean * amp - s * 0.03 * amp - dirS * 0.07 * amp); to(torso, k, (p.pitch || 0) * 0.22 + Math.sin(t * 1.9) * 0.014 + (hold ? 0.03 : 0), -s * 0.2 * amp * dirF, s * 0.03 * amp - Math.sin(t * 0.55) * 0.012);
+    y -= u.duck * 0.3; y += (Math.abs(Math.cos(w)) - 0.5) * (0.028 + runs * 0.035) * amp; hips.position.x += (s * 0.018 * amp + Math.sin(t * 0.55) * 0.012 * (1 - amp) - hips.position.x) * k;
+    to(hips, k, lean - rush + (work ? -0.14 : 0) - land * 0.18 - u.duck * 0.3, s * 0.1 * amp * dirF, u.lean * amp - s * 0.03 * amp - dirS * 0.07 * amp); to(torso, k, (p.pitch || 0) * 0.22 - rush * 1.4 + (aim ? u.kick * 0.13 : 0) - u.duck * 0.22 + Math.sin(t * 1.9) * 0.014 + (hold ? 0.03 : 0), -s * 0.2 * amp * dirF, s * 0.03 * amp - Math.sin(t * 0.55) * 0.012);
     const idle = sp < 0.2 && !work && !gest; to(head, k, (p.pitch || 0) * 0.6 - lean * 0.8, s * 0.09 * amp + (idle ? Math.sin(t * 0.6) * 0.18 + Math.sin(t * 0.23) * 0.12 : 0) + clamp(spin * 0.06, -0.3, 0.3), -u.lean * 0.6); if (gest === 'no') to(head, k, 0, Math.sin(t * 8) * 0.45); if (gest === 'thumb') to(head, k, Math.sin(t * 7) * 0.16);
     legs.forEach((l, i) => {
       if (p.air) { to(l.a, k, i ? 0.75 : 0.15, 0, l.s * 0.06); to(l.b, k, i ? -1.05 : -0.5); to(l.c, k, -0.35); return; }
@@ -126,11 +132,11 @@ export function pose(g, p, dt, { seat, hold, work, steer = 0, gest, beat = 0, li
       const side = f * dirS + (work ? 0.03 : 0.012 * (1 - amp)) * l.s, fw = f * dirF + (work ? (i ? -0.1 : 0.12) : 0) + (idle ? l.s * 0.02 : 0), down = hips.position.y - 0.09 - high, tilt = -hips.rotation.x, ff = fw * Math.cos(tilt) - down * Math.sin(tilt), dd = down * Math.cos(tilt) + fw * Math.sin(tilt);
       reach(l, Math.min(1, dt * 26), ff, dd, side, -hips.rotation.x + (on ? Math.max(0, -e) * -0.35 * amp * dirF * (ph > stand * 0.8 ? 1 : 0) : (0.25 - up * 0.5) * amp)); });
     arms.forEach((l, i) => { const ws = (i ? -s : s) * dirF, q = G(i); if (q) { to(l.a, k, ...q[0]); to(l.b, k, ...q[1]); return; }
-      if (aim) { to(l.a, k, 1.5 + (p.pitch || 0) * 0.8 + u.kick * 0.2, 0, i ? -0.3 : 0.5); to(l.b, k, 0.06); return; }
+      if (aim) { if (load) { const r = Math.sin(t * 10); to(l.a, k, i ? 0.95 : 0.7 + r * 0.3, 0, i ? -0.2 : 0.45); to(l.b, k, i ? 0.9 : 1.1 + r * 0.35); return; } to(l.a, k, 1.5 + (p.pitch || 0) * 0.8 + u.kick * 0.4, 0, i ? -0.3 : 0.5); to(l.b, k, 0.06 + u.kick * 0.2); return; }
       if (work) { to(l.a, k, 1.15 + Math.sin(t * 9 + i * 2) * 0.2, 0, i ? -0.24 : 0.24); to(l.b, k, 0.55 + Math.sin(t * 9 + i * 2 + 1) * 0.2); }
       else if (hold) { to(l.a, k, 0.78 + lift + hit * 0.8 + s * 0.04 * amp, 0, i ? -0.2 : 0.2); to(l.b, k, 0.78 - hit * 0.5); }
       else if (p.air) { to(l.a, k, 0.5, 0, l.s * 1.1); to(l.b, k, 0.6); }
-      else { to(l.a, k, ws * (0.5 + runs * 0.35) * amp + hit * (i ? 1.55 : 0.35) + Math.sin(t * 1.6 + i) * 0.02, 0, l.s * (0.11 + 0.04 * amp + Math.sin(t * 1.9) * 0.008)); to(l.b, k, 0.2 + (0.3 + runs * 0.95) * amp + Math.max(0, ws) * 0.35 * amp - hit * (i ? 0.1 : 0)); }
+      else { to(l.a, k, ws * (0.62 + runs * 0.45) * amp + hit * (i ? 1.55 : 0.35) + Math.sin(t * 1.6 + i) * 0.02, 0, l.s * (0.11 + 0.04 * amp + Math.sin(t * 1.9) * 0.008)); to(l.b, k, 0.2 + (0.3 + runs * 0.95) * amp + Math.max(0, ws) * 0.35 * amp - hit * (i ? 0.1 : 0)); }
       });
   }
   hips.position.y += (y - hips.position.y) * Math.min(1, dt * 20);

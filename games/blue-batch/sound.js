@@ -1,5 +1,5 @@
-// All sounds are made by the computer itself. The six songs were made for this game.
-let A, out, engine, road, hum, noise, tracks = {}, songs = [['blue-money', 'Blue Money'], ['border-dust', 'Border Dust'], ['easy-money', 'Easy Money']], volume = 0.8;
+// All sounds are made by the computer itself. The songs are by Kevin MacLeod and Josh Lim, see CREDITS.md.
+let A, out, engine, road, hum, noise, tracks = {}, songs = [['southern-gothic', 'Southern Gothic · Kevin MacLeod'], ['slinger', 'Slinger · Josh Lim'], ['no-frills-cumbia', 'No Frills Cumbia · Kevin MacLeod'], ['rambling', 'Rambling · Josh Lim'], ['slide', 'Slide · Josh Lim']], volume = 0.8;
 export function wake() {
   if (asleep) return; if (A) return A.resume();
   A = new AudioContext(); out = A.createGain(); out.gain.value = volume; const c = A.createDynamicsCompressor(); out.connect(c).connect(A.destination);
@@ -24,7 +24,7 @@ export function ambience({ speed = 0, gas = 0, inside = 1, fire = 0, boil = 0, s
   ease(hum.fire.g.gain, fire * 0.16); ease(hum.boil.g.gain, boil * 0.05); ease(hum.saw.g.gain, saw * 0.1); ease(hum.saw.o.frequency, 95 + (saw ? Math.random() * 25 : 0)); ease(hum.spray.g.gain, spray * 0.1); ease(hum.wind.g.gain, inside ? 0 : 0.012 + Math.min(0.05, v * 0.002));
   ease(hum.fall.g.gain, Math.min(0.22, roar * 0.24)); { const b = (A.currentTime * 0.42) % 1, on = b < 0.4 ? Math.sin((b / 0.4) * 3.14) : b > 0.5 ? Math.sin(((b - 0.5) / 0.5) * 3.14) * 0.7 : 0; ease(hum.breath.g.gain, mask * on * 0.075, 0.05); ease(hum.breath.l.frequency, b < 0.45 ? 1500 : 800); }
   // the radio plays through the whole trip; hiding, running and dealing have their own songs. When friends talk, the music steps back
-  const want = { chase: 'blue-lights', hide: 'low-profile', deal: 'the-family' }[mood] || (radioOn ? songs[(radioOn - 1) % songs.length][0] : ''), loudM = music * volume * (mood ? 0.62 : inside ? 0.52 : 0.22 + 0.2 * near) * (talk ? 0.45 : 1);
+  const want = { chase: 'end-of-the-rope', hide: 'dust-lullaby', visit: 'sneaky-snitch', deal: 'i-knew-a-guy', war: 'volatile-reaction' }[mood] || (radioOn ? songs[(radioOn - 1) % songs.length][0] : ''), loudM = music * volume * (mood ? 0.62 : inside ? 0.52 : 0.22 + 0.2 * near) * (talk ? 0.45 : 1);
   if (want && !tracks[want]) { const m = (tracks[want] = new Audio(`music/${want}.mp3`)); m.loop = true; m.volume = 0; }
   for (const [k, m] of Object.entries(tracks)) { const v = k === want ? loudM : 0; m.volume = Math.max(0, Math.min(1, m.volume + (v - m.volume) * 0.04)); if (v > 0.001 && m.paused) { if (mood) m.currentTime = 0; m.play().catch(() => {}); } if (!v && !m.paused && m.volume < 0.01) m.pause(); }
 }

@@ -22,7 +22,7 @@ export const GLASS = [{ ax: 2, at: -5.74, u: [-1.84, 1.84], y: [1.08, 2.42] }, .
 export const HATCH = { x: 0.45, z: -2.3, w: 0.36, out: [0.45, ROOF, -1.45] }; // the way to the roof from inside
 export const LADDER = { x0: 0.8, x1: 1.75, z0: 5.1, z1: 5.8 };
 export const WHEELS = [[-1.72, -4.3], [1.72, -4.3], [-1.72, 3], [1.72, 3]], WHEEL_R = 0.55, FLAT = 2, SIDES = ['front left', 'front right', 'back left', 'back right'], wheelAt = (t) => { const [x, z] = WHEELS[t?.wheel ?? FLAT]; return [Math.sign(x) * 2.02, -0.65, z]; };
-export const TEST = 10.5, SHAKE = 4.2, LOOK = 13, MASKS = 4; // seconds: the test of the bags, the handshake, a police visit. And how many gas masks there are
+export const TEST = 10.5, SHAKE = 4.2, MASKS = 4; // seconds: the test of the bags, the handshake. And how many gas masks there are
 export const SEAT = [-1, 0.42, -4.12], WINCH = [0, -0.3, -7.25];
 // where the crew can sit: place, which way you look, where you stand up again
 export const SEATS = [
@@ -33,14 +33,11 @@ export const SEATS = [
 export const HOME = { wrench: [-1.8, 1.45, 1.85], ext: [-1.72, 1.05, 2.4], tire: [-1.31, 0.32, 4], water: [-1.68, 0.24, 1.75], gas: [-1.68, 0.24, 2.95], shotgun: [-1.8, 1.86, 2.3], pistol: [-1.8, 1.6, 2.72], revolver: [-1.8, 1.6, 2.28] };
 // guns hang on the tool wall. dmg: what one bullet does (an inspector has 180), wait: seconds between shots, mag: shots before you load again
 export const GUNS = { pistol: { dmg: 34, n: 1, wait: 0.26, mag: 10, load: 1.3, far: 60 }, revolver: { dmg: 58, n: 1, wait: 0.5, mag: 6, load: 1.7, far: 75 }, shotgun: { dmg: 24, n: 5, wait: 0.8, mag: 5, load: 2.1, far: 24 } };
-// the way an officer walks through the RV: [second, x, y, z]
-const ROUND = [[0, 3.3, -1.25, -5], [0.9, 2.55, -0.8, -3], [1.6, 1.4, 0, -3], [2.3, 0.1, 0, -2.6], [4.6, 0.05, 0, 0.9], [8, 0.05, 0, 0.9], [9.4, 0.05, 0, -0.9], [10.8, 0.1, 0, -2.8], [11.6, 1.5, 0, -3], [12.3, 2.6, -0.8, -3], [13, 3.4, -1.25, -5]];
-export function roundAt(age) { let i = 0; while (i < ROUND.length - 2 && ROUND[i + 1][0] < age) i++; const a = ROUND[i], b = ROUND[i + 1], k = Math.max(0, Math.min(1, (age - a[0]) / (b[0] - a[0]))); return { p: [1, 2, 3].map((j) => a[j] + (b[j] - a[j]) * k), to: [b[1], 0, b[3]], go: Math.hypot(b[1] - a[1], b[3] - a[3]) / (b[0] - a[0]) }; }
 export const SPOT = { sugar: [-1.55, 1, -2.65], syrup: [-1.55, 1, -1.9], dye: [-1.55, 1, -1.15], pot: [1.55, 1.2, -1.6], knob: [1.2, 0.72, -1.02], cooler: [1.5, 1.05, 0.1], table: [-1.5, 1, 0.5], rack: [1.6, 1.1, 2.1], seat: [-1, 0.95, -4.1], back: [0, 1.2, 5.06], side: [1.97, 1.2, -3], radio: [0.1, 1.08, -5.3], vent: [0.5, 2.85, 0.6], wheel: [-2.02, -0.65, 3], hood: [0, 0.95, -6.6], cap: [-2.05, 0.35, 1.2], fuse: [1.86, 1.45, 3.22], valve: [1.8, 1.62, -0.92], panel: [1.28, 1.5, 1.0], mask: [-1.84, 1.55, -0.55], hook: [0, -0.15, -7.4], push: [0, 0.75, 5.3], scan: [1.05, 1.08, -5.2], hatch: [0.45, 2.36, -2.3], hatchR: [0.45, 2.7, -2.3] };
 export const SUP = ['sup0', 'sup1', 'sup2'], EACH = 3; // crates of powder, solvent and catalyst, and how many batches are in one
 export const JOBS = { cook: ['COOK', 'mix, stir, open the valve'], pack: ['PACKER', 'smash, weigh, hide the bags'], guard: ['LOOKOUT', 'police radio, roof, repairs, fuel'], drive: ['DRIVER', 'keep it on the road'] };
 export const FOOD = ['sugar', 'syrup', 'dye'], TOOLS = Object.keys(HOME);
-export const NAMES = { sugar: 'Powder', syrup: 'Solvent', dye: 'Blue catalyst', tray: 'Hot tray', slab: 'Blue slab', box: 'Bag of Blue', sup0: 'Crate of powder', sup1: 'Crate of solvent', sup2: 'Crate of catalyst', rope: 'Winch rope', duffel: 'Duffel bag', wrench: 'Wrench', ext: 'Extinguisher', tire: 'Spare tyre', water: 'Water can', gas: 'Fuel can', flat: 'Flat tyre', nozzle: 'Fuel nozzle', chicken: 'Rubber chicken', pistol: 'Pistol', revolver: 'Revolver', shotgun: 'Shotgun' };
+export const NAMES = { sugar: 'Powder', syrup: 'Solvent', dye: 'Blue catalyst', tray: 'Hot tray', slab: 'Blue slab', box: 'Bag of Blue', sup0: 'Crate of powder', sup1: 'Crate of solvent', sup2: 'Crate of catalyst', rope: 'Winch rope', duffel: 'Duffel bag', wrench: 'Wrench', ext: 'Extinguisher', tire: 'Spare tyre', water: 'Water can', gas: 'Fuel can', flat: 'Flat tyre', money: 'Case of money', nozzle: 'Fuel nozzle', chicken: 'Rubber chicken', pistol: 'Pistol', revolver: 'Revolver', shotgun: 'Shotgun' };
 export const inside = (x, y, z) => x > -2.05 && x < 2.05 && y > -0.35 && y < TALL && z > -5.8 && z < 5.12;
 export const upon = (x, y, z) => x > -2.1 && x < 2.1 && y > TALL && y < 4.6 && z > -5.1 && z < 5.2;
 
@@ -61,7 +58,7 @@ export function targets(S, me) {
   add('knob', pot.heat ? 'Turn the stove OFF' : 'Turn the stove ON', 0.2);
   const has = (f) => !S.feat || S.feat.includes(f);
   if (pot.psi > 0.12) add('valve', `Open the valve · pressure ${Math.round(pot.psi * 100)}%`, 0.22);
-  if (has('fumes') || me.mask) { const left = MASKS - S.players.filter((p) => p.mask).length; add('mask', me.mask ? 'Hang the gas mask back' : left > 0 ? `Put on a gas mask (${left} on the wall)` : 'No mask left', 0.3, { info: !me.mask && left < 1 }); }
+  { const left = MASKS - S.players.filter((p) => p.mask).length; add('mask', me.mask ? 'Hang the gas mask back' : left > 0 ? `Put on a gas mask (${left} on the wall)` : 'No mask left', 0.3, { info: !me.mask && left < 1 }); }
   const ready = S.cool.findIndex((c) => c && c.t >= 1), free = S.cool.findIndex((c) => !c), any = S.cool.some(Boolean);
   if (kind === 'tray') add('cooler', free < 0 ? 'The freezer is full' : 'Put the tray in the freezer', 0.42, { info: free < 0 });
   else if (ready >= 0 && !kind) add('cooler', 'Take the frozen slab', 0.42);
@@ -106,11 +103,18 @@ export function targets(S, me) {
   else if (t?.kind === 'fuel') add('cap', S.can ? 'Empty tank: bring the fuel can' : kind ? 'Empty your hands first' : 'Call for fuel (team pays $150)', 0.45, { info: S.can || !!kind });
   for (const i of S.items) if (i.by === null && !kind) list.push({ id: `i${i.id}`, c: i.p, r: i.kind === 'tire' ? 0.4 : 0.26, f: i.f, text: `Take ${NAMES[i.kind].toLowerCase()}` });
   S.crates.forEach((c, i) => c && list.push({ id: `crate${i}`, c: [c[0], c[1] + 0.2, c[2]], r: 0.26, f: 0, text: kind ? 'Empty your hands first' : `Take the ${NAMES[SUP[i % 3]].toLowerCase()}`, info: !!kind }));
+  // the agent on his visit
+  const v = S.raid?.cop; if (v) { const on = { c: [v.p[0], v.p[1] + 1.3, v.p[2]], r: 0.42, f: 1 };
+    if (v.down > 0) list.push({ id: 'cop', ...on, c: [v.p[0], v.p[1] + 0.4, v.p[2]], r: 0.7, text: 'THROW HIM OUT!' });
+    else { list.push({ id: 'cop', ...on, text: kind === 'chicken' ? 'Give him the rubber chicken' : v.ask ? (v.ask.papers ? 'Show him the papers' : 'Answer him') : 'Chat with him' }); if ((me.money || 0) >= 100) list.push({ id: 'bribe', ...on, c: [v.p[0], v.p[1] + 0.72, v.p[2]], r: 0.2, text: 'Slip him $100' }); } }
   // the deal, face to face
   if (deal && deal.step !== 'come' && deal.at) {
     const [a, b2] = deal.at;
     if (deal.step === 'hand') list.push({ id: 'buyer', c: a, r: 0.6, f: 0, text: kind === 'duffel' ? 'Hand over the duffel bag' : `${buyer} waits for the duffel bag`, info: kind !== 'duffel' });
-    if (deal.step === 'offer') { list.push({ id: 'accept', c: a, r: 0.6, f: 0, text: `Shake hands: $${deal.offer.toLocaleString('en')}` }); if (!deal.pushed) list.push({ id: 'more', c: b2, r: 0.6, f: 0, text: 'Ask the money man for more (risky)' }); }
+    const pays = `$${deal.offer.toLocaleString('en')}`, [, , bagAt, caseAt, duckAt] = deal.at;
+    if (deal.step === 'offer') { const gun = !!GUNS[kind]; list.push({ id: 'accept', c: a, r: 0.6, f: 0, text: deal.took ? (kind === 'duffel' ? `Give him the bag: ${pays}` : 'He wants the bag back first') : gun ? 'Put the gun away first (G)' : `Shake hands: ${pays}`, info: (deal.took && kind !== 'duffel') || gun });
+      if (!deal.counted && !deal.took) list.push({ id: 'count', c: b2, r: 0.6, f: 0, text: kind ? 'Empty your hands to count' : 'Count the money', info: !!kind }); if (!deal.took && deal.walk < 2) list.push({ id: 'bagback', c: bagAt, r: 0.45, f: 0, text: kind ? 'Empty your hands first' : 'Take the bag back', info: !!kind }); }
+    if (['war', 'run'].includes(deal.step)) { if (!deal.grabbed) list.push({ id: 'grab', c: caseAt, r: 0.6, f: 0, text: kind ? 'Empty your hands first (G)' : 'GRAB THE MONEY!', info: !!kind }); if (S.bust?.aim > 0) list.push({ id: 'giveup', c: duckAt, r: 0.8, f: 0, text: `Give up: take $${Math.round(deal.full * 0.4).toLocaleString('en')}` }); }
     if (deal.step === 'case') list.push({ id: 'case', c: b2, r: 0.8, f: 0, text: `Take the money: $${deal.offer.toLocaleString('en')}` });
   }
   // your friends: help them up, give them what you hold, or simply a high five
